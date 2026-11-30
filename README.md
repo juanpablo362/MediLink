@@ -7,4 +7,4 @@ Plataforma para laboratorios clínicos: pacientes, órdenes, resultados PDF/DICO
 | Frontend | [front](front/README.md) | Angular |
 | API | [back](back/README.md) | ASP.NET Core 10, Entity Framework Core 10 |
 
-La API incluye persistencia local SQLite y un proveedor PostgreSQL con migraciones para la futura conexión a Neon. El frontend todavía utiliza `MockApiService`; la guía de la API documenta los contratos para integrarlo.
+La API incluye persistencia local SQLite y un proveedor PostgreSQL para Neon. El portal médico utiliza la API real para autenticación, órdenes, consulta de PDF y descarga de resultados PDF/DICOM. Los portales de laboratorio y paciente conservan los datos simulados hasta su integración.

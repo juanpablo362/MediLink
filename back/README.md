@@ -75,7 +75,7 @@ Catálogos, sucursales, usuarios y órdenes utilizan `?page=1&pageSize=25&q=text
 { "items": [], "pageNumber": 1, "pageSize": 25, "total": 0 }
 ```
 
-En órdenes de laboratorio se exige `sucursalId`. El médico puede listar sin sucursal. Filtros adicionales: `estado=abierta|cerrada`, `desde` y `hasta` (fecha de registro). `q` busca por folio exacto o nombre de paciente. Cada orden incluye el paciente y el detalle de sus estudios, para que el médico pueda mostrarla sin acceder a catálogos globales. La actividad devuelve las últimas 30 entradas de la sucursal; el panel usa `Institution:TimeZone` (predeterminado `America/Hermosillo`).
+En órdenes de laboratorio se exige `sucursalId`. El médico puede listar sin sucursal. Filtros adicionales: `estado=abierta|cerrada`, `desde` y `hasta` (fecha de registro). `q` busca por folio exacto, nombre de paciente o nombre/clave del estudio. Cada orden incluye el paciente y el detalle de sus estudios, para que el médico pueda mostrarla sin acceder a catálogos globales. La actividad devuelve las últimas 30 entradas de la sucursal; el panel usa `Institution:TimeZone` (predeterminado `America/Hermosillo`).
 
 Los DTO de entrada están en `src/MediLink.Api/Contracts/Requests.cs`. La creación de usuarios y médicos exige `contrasena` de 12–128 caracteres; en actualizaciones se omite para conservarla. `activo` permite desactivar el acceso médico o del laboratorio. Los usuarios recién creados deben asignarse mediante `usuarioIds` de una sucursal antes de iniciar sesión como laboratorio. Los catálogos de pacientes, médicos y estudios son compartidos por una única institución; las órdenes y enlaces se restringen por sucursal. Esta versión no es multiinstitución.
 
@@ -138,7 +138,7 @@ GitHub Actions compila, ejecuta la misma suite contra SQLite y un PostgreSQL 17 
 
 ## Integración del frontend y despliegue
 
-El frontend mantiene sus datos simulados. Para conectarlo hay que sustituir `MockApiService`, autenticar con `/auth/login`, agregar el bearer a las peticiones, consumir `items` de cada página y usar los endpoints de descarga. El token del enlace de paciente se abre en el frontend mediante `/r/{token}`; desde ahí se consulta `/api/v1/resultados/{token}`. CORS permite `http://localhost:4200`; configura `Cors__Origins__0` con el origen final.
+El portal médico de Angular ya consume `/auth/login`, `/auth/logout`, `/ordenes` y las descargas autenticadas. Incluye filtros y paginación del servidor, consulta de PDF y descarga de DICOM original. El servidor de desarrollo de Angular redirige `/api/**` a `http://localhost:5080` mediante `front/proxy.conf.json`. Los portales de laboratorio y paciente siguen pendientes de integración. Para el futuro portal público, el enlace `/r/{token}` consultará `/api/v1/resultados/{token}`. CORS permite `http://localhost:4200`; configura `Cors__Origins__0` si se utiliza otro origen sin proxy.
 
 La API registra las preferencias de entrega. Quedan para integración posterior el envío por SMTP/WhatsApp, el visor DICOM real y la sincronización sin conexión. El backend entrega el archivo DICOM original.
 

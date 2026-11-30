@@ -108,6 +108,10 @@ public sealed class ApiTests
         Assert.Single(listed.Items); Assert.Equal(own.Id, listed.Items[0].Id);
         Assert.Equal("Andrea", listed.Items[0].Paciente.Nombre);
         Assert.Equal(study.Nombre, listed.Items[0].Estudios[0].Estudio.Nombre);
+        var byStudy = await TestApi.Read<Page<OrdenDto>>(await client.GetAsync("/api/v1/ordenes?q=" + Uri.EscapeDataString(study.Nombre)), HttpStatusCode.OK);
+        Assert.Single(byStudy.Items); Assert.Equal(own.Id, byStudy.Items[0].Id);
+        var byCode = await TestApi.Read<Page<OrdenDto>>(await client.GetAsync("/api/v1/ordenes?q=" + study.Clave), HttpStatusCode.OK);
+        Assert.Single(byCode.Items); Assert.Equal(own.Id, byCode.Items[0].Id);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/ordenes/{foreign.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/pacientes")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/usuarios")).StatusCode);

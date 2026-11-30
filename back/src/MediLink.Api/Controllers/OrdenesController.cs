@@ -34,7 +34,8 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         {
             var q = page.Q.Trim().ToLowerInvariant();
             var folio = int.TryParse(q, out var f) ? f : -1;
-            query = query.Where(x => x.Folio == folio || (x.Paciente.Nombre + " " + x.Paciente.Apellidos).ToLower().Contains(q));
+            query = query.Where(x => x.Folio == folio || (x.Paciente.Nombre + " " + x.Paciente.Apellidos).ToLower().Contains(q)
+                || x.Estudios.Any(e => e.Estudio.Nombre.ToLower().Contains(q) || e.Estudio.Clave.ToLower().Contains(q)));
         }
         return await query.Include(x => x.Paciente).Include(x => x.Estudios).ThenInclude(x => x.Estudio)
             .Include(x => x.Estudios).ThenInclude(x => x.Adjuntos).AsSplitQuery()

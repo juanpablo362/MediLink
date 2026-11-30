@@ -15,11 +15,22 @@ type Perfil = 'lab' | 'medico';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ReactiveFormsModule, ButtonModule, InputTextModule, PasswordModule, SelectButtonModule, MessageModule, Logo],
+  imports: [
+    FormsModule,
+    ReactiveFormsModule,
+    ButtonModule,
+    InputTextModule,
+    PasswordModule,
+    SelectButtonModule,
+    MessageModule,
+    Logo,
+  ],
   host: { class: 'grid min-h-dvh lg:grid-cols-[1.05fr_1fr]' },
   template: `
     <!-- Panel de marca -->
-    <aside class="relative hidden overflow-hidden bg-ink-950 p-12 text-bone-100 lg:flex lg:flex-col">
+    <aside
+      class="relative hidden overflow-hidden bg-ink-950 p-12 text-bone-100 lg:flex lg:flex-col"
+    >
       <div class="pointer-events-none absolute inset-0 opacity-[0.14]" aria-hidden="true">
         <svg class="h-full w-full" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">
           <defs>
@@ -44,12 +55,16 @@ type Perfil = 'lab' | 'medico';
           Del registro de la orden al resultado en manos del paciente.
         </h1>
         <p class="mt-4 text-base leading-relaxed text-ink-200">
-          Órdenes, archivos PDF y DICOM, y enlaces seguros para médicos y pacientes en una sola plataforma.
+          Órdenes, archivos PDF y DICOM, y enlaces seguros para médicos y pacientes en una sola
+          plataforma.
         </p>
         <ul class="mt-8 grid gap-3 text-sm text-ink-100">
           @for (b of beneficios; track b.texto) {
             <li class="flex items-center gap-3">
-              <span class="grid size-8 place-items-center rounded-lg bg-ink-800 text-coral-300" aria-hidden="true">
+              <span
+                class="grid size-8 place-items-center rounded-lg bg-ink-800 text-coral-300"
+                aria-hidden="true"
+              >
                 <i [class]="b.icono"></i>
               </span>
               {{ b.texto }}
@@ -60,12 +75,18 @@ type Perfil = 'lab' | 'medico';
     </aside>
 
     <!-- Formulario -->
-    <main id="contenido" tabindex="-1" class="flex flex-col px-5 py-8 outline-none sm:px-10 lg:px-16">
+    <main
+      id="contenido"
+      tabindex="-1"
+      class="flex flex-col px-5 py-8 outline-none sm:px-10 lg:px-16"
+    >
       <ml-logo class="lg:hidden" />
       <div class="mx-auto my-auto w-full max-w-sm animate-rise py-10">
         @if (sucursales().length > 1) {
           <h2 class="text-2xl font-semibold">Elige tu sucursal</h2>
-          <p class="mt-1.5 text-sm text-bone-600">Tu cuenta tiene acceso a varias sucursales. Puedes cambiarla después.</p>
+          <p class="mt-1.5 text-sm text-bone-600">
+            Tu cuenta tiene acceso a varias sucursales. Puedes cambiarla después.
+          </p>
           <ul class="mt-6 grid gap-3" role="list">
             @for (s of sucursales(); track s.id) {
               <li>
@@ -74,19 +95,31 @@ type Perfil = 'lab' | 'medico';
                   class="surface-card group flex w-full items-center gap-4 p-4 text-left transition hover:border-ink-400"
                   (click)="elegir(s)"
                 >
-                  <span class="grid size-11 place-items-center rounded-xl bg-ink-50 text-ink-700" aria-hidden="true">
+                  <span
+                    class="grid size-11 place-items-center rounded-xl bg-ink-50 text-ink-700"
+                    aria-hidden="true"
+                  >
                     <i class="pi pi-building"></i>
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block font-semibold text-ink-950">Sucursal {{ s.nombre }}</span>
                     <span class="block truncate text-sm text-bone-500">{{ s.direccion }}</span>
                   </span>
-                  <i class="pi pi-arrow-right text-bone-400 transition group-hover:translate-x-0.5 group-hover:text-ink-700" aria-hidden="true"></i>
+                  <i
+                    class="pi pi-arrow-right text-bone-400 transition group-hover:translate-x-0.5 group-hover:text-ink-700"
+                    aria-hidden="true"
+                  ></i>
                 </button>
               </li>
             }
           </ul>
-          <p-button label="Usar otra cuenta" [text]="true" icon="pi pi-arrow-left" styleClass="mt-4" (onClick)="reiniciar()" />
+          <p-button
+            label="Usar otra cuenta"
+            [text]="true"
+            icon="pi pi-arrow-left"
+            styleClass="mt-4"
+            (onClick)="reiniciar()"
+          />
         } @else {
           <h2 class="text-2xl font-semibold">Inicia sesión</h2>
           <p class="mt-1.5 text-sm text-bone-600">Elige cómo entras a MediLink.</p>
@@ -98,6 +131,7 @@ type Perfil = 'lab' | 'medico';
             optionValue="value"
             [allowEmpty]="false"
             [fluid]="true"
+            [disabled]="cargando()"
             ariaLabelledBy="perfil-label"
             [ngModel]="perfil()"
             (ngModelChange)="cambiarPerfil($event)"
@@ -117,7 +151,9 @@ type Perfil = 'lab' | 'medico';
                 [attr.aria-describedby]="invalido('usuario') ? 'usuario-error' : null"
               />
               @if (invalido('usuario')) {
-                <p id="usuario-error" class="field-error"><i class="pi pi-exclamation-circle" aria-hidden="true"></i>Escribe tu usuario.</p>
+                <p id="usuario-error" class="field-error">
+                  <i class="pi pi-exclamation-circle" aria-hidden="true"></i>Escribe tu usuario.
+                </p>
               }
             </div>
             <div>
@@ -132,7 +168,9 @@ type Perfil = 'lab' | 'medico';
                 inputStyleClass="w-full"
               />
               @if (invalido('contrasena')) {
-                <p class="field-error"><i class="pi pi-exclamation-circle" aria-hidden="true"></i>Escribe tu contraseña.</p>
+                <p class="field-error">
+                  <i class="pi pi-exclamation-circle" aria-hidden="true"></i>Escribe tu contraseña.
+                </p>
               }
             </div>
 
@@ -140,24 +178,39 @@ type Perfil = 'lab' | 'medico';
               <p-message severity="error" icon="pi pi-times-circle">{{ error() }}</p-message>
             }
 
-            <p-button type="submit" label="Entrar" icon="pi pi-arrow-right" iconPos="right" [loading]="cargando()" [fluid]="true" />
+            <p-button
+              type="submit"
+              label="Entrar"
+              icon="pi pi-arrow-right"
+              iconPos="right"
+              [loading]="cargando()"
+              [fluid]="true"
+            />
           </form>
 
-          <div class="mt-8 rounded-xl border border-dashed border-bone-300 bg-bone-100/60 p-4 text-sm">
-            <p class="font-semibold text-ink-900">Cuentas de demostración</p>
-            <p class="mt-0.5 text-bone-600">Cualquier contraseña funciona.</p>
-            <div class="mt-3 flex flex-wrap gap-2">
-              @for (d of demos[perfil()]; track d.usuario) {
-                <button
-                  type="button"
-                  class="rounded-full border border-bone-300 bg-bone-0 px-3 py-1 text-xs font-medium text-ink-800 transition hover:border-ink-400"
-                  (click)="usarDemo(d.usuario)"
-                >
-                  {{ d.etiqueta }}
-                </button>
-              }
+          @if (perfil() === 'lab') {
+            <div
+              class="mt-8 rounded-xl border border-dashed border-bone-300 bg-bone-100/60 p-4 text-sm"
+            >
+              <p class="font-semibold text-ink-900">Cuentas de demostración</p>
+              <p class="mt-0.5 text-bone-600">Cualquier contraseña funciona.</p>
+              <div class="mt-3 flex flex-wrap gap-2">
+                @for (d of demos; track d.usuario) {
+                  <button
+                    type="button"
+                    class="rounded-full border border-bone-300 bg-bone-0 px-3 py-1 text-xs font-medium text-ink-800 transition hover:border-ink-400"
+                    (click)="usarDemo(d.usuario)"
+                  >
+                    {{ d.etiqueta }}
+                  </button>
+                }
+              </div>
             </div>
-          </div>
+          } @else {
+            <p class="mt-8 text-sm text-bone-600">
+              Usa la cuenta médica que te proporcionó tu laboratorio.
+            </p>
+          }
         }
       </div>
       <p class="text-center text-xs text-bone-500">
@@ -191,16 +244,10 @@ export default class AccesoPage implements OnInit {
     { icono: 'pi pi-user-plus', texto: 'Acceso para médicos a los estudios de sus pacientes' },
   ];
 
-  protected readonly demos: Record<Perfil, { usuario: string; etiqueta: string }[]> = {
-    lab: [
-      { usuario: 'mochoa', etiqueta: 'Administradora · 2 sucursales' },
-      { usuario: 'trivera', etiqueta: 'Laboratorista' },
-    ],
-    medico: [
-      { usuario: 'emarquez', etiqueta: 'Dra. Elena Márquez' },
-      { usuario: 'rsaldana', etiqueta: 'Dr. Rodrigo Saldaña' },
-    ],
-  };
+  protected readonly demos = [
+    { usuario: 'mochoa', etiqueta: 'Administradora · 2 sucursales' },
+    { usuario: 'trivera', etiqueta: 'Laboratorista' },
+  ];
 
   protected readonly form = this.fb.nonNullable.group({
     usuario: ['', Validators.required],
@@ -208,8 +255,11 @@ export default class AccesoPage implements OnInit {
   });
 
   protected cambiarPerfil(v: Perfil): void {
+    if (this.cargando()) return;
     this.perfil.set(v);
     this.error.set(null);
+    this.form.reset();
+    this.enviado.set(false);
   }
 
   ngOnInit(): void {
@@ -229,12 +279,13 @@ export default class AccesoPage implements OnInit {
 
   protected async entrar(): Promise<void> {
     this.enviado.set(true);
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.cargando()) return;
     this.cargando.set(true);
     this.error.set(null);
     const { usuario, contrasena } = this.form.getRawValue();
+    const perfil = this.perfil();
     const r =
-      this.perfil() === 'lab'
+      perfil === 'lab'
         ? await this.session.accederLaboratorio(usuario, contrasena)
         : await this.session.accederMedico(usuario, contrasena);
     this.cargando.set(false);
@@ -242,7 +293,7 @@ export default class AccesoPage implements OnInit {
       this.error.set(r.mensaje);
       return;
     }
-    if (this.perfil() === 'medico') {
+    if (perfil === 'medico') {
       void this.router.navigateByUrl('/medico');
     } else if (r.sucursales.length > 1) {
       this.sucursales.set(r.sucursales);

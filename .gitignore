@@ -40,3 +40,6 @@ yarn-error.log*
 .nuget/
 .dotnet/
 artifacts/
+
+# Repositorio independiente de la app móvil
+/MediLink_Movil/

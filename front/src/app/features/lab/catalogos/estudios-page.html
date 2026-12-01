@@ -45,11 +45,11 @@
   </p-table>
 </div>
 
-<ul class="mt-4 grid grid-cols-1 gap-3 md:hidden" role="list">
+<ul class="mt-4 grid gap-3 md:hidden" role="list">
   @for (e of filtrados(); track e.id) {
-    <li class="surface-card flex min-w-0 items-start gap-3 overflow-hidden p-4">
+    <li class="surface-card flex items-start gap-3 p-4">
       <div class="min-w-0 flex-1">
-        <p class="truncate font-semibold text-ink-950">{{ e.nombre }}</p>
+        <p class="font-semibold text-ink-950">{{ e.nombre }}</p>
         <p class="mt-0.5 text-sm text-bone-500">
           <span class="folio">{{ e.clave }}</span> · {{ e.area }} · {{ e.diasEntrega }} {{ e.diasEntrega === 1 ? 'día' : 'días' }}
         </p>
@@ -105,9 +105,7 @@
     </div>
   </form>
   <ng-template #footer>
-    <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <p-button class="w-full sm:w-auto" label="Cancelar" severity="secondary" [text]="true" (onClick)="dialogo.set(false)" />
-      <p-button class="w-full sm:w-auto" type="submit" form="form-estudio" label="Guardar" [loading]="guardando()" />
-    </div>
+    <p-button type="button" label="Cancelar" severity="secondary" [text]="true" (onClick)="dialogo.set(false)" />
+    <p-button type="button" label="Guardar" [loading]="guardando()" (onClick)="guardar()" />
   </ng-template>
 </p-dialog>

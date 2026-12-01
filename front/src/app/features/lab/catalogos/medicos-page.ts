@@ -40,7 +40,7 @@ export default class MedicosPage {
     especialidad: ['', Validators.required],
     cedula: ['', [Validators.required, Validators.pattern(/^\d{7,8}$/)]],
     telefono: [''],
-    correo: ['', Validators.email],
+    correo: ['', [Validators.required, Validators.email]],
     usuario: ['', Validators.required],
     contrasena: [''],
   });
@@ -49,7 +49,7 @@ export default class MedicosPage {
     this.editando.set(m);
     this.enviado.set(false);
     this.form.reset({ ...(m ?? {}), contrasena: '' });
-    this.form.controls.contrasena.setValidators(m ? [] : [Validators.required, Validators.minLength(8)]);
+    this.form.controls.contrasena.setValidators(m ? [Validators.minLength(12)] : [Validators.required, Validators.minLength(12)]);
     this.form.controls.contrasena.updateValueAndValidity();
     this.dialogo.set(true);
   }
@@ -58,10 +58,15 @@ export default class MedicosPage {
     this.enviado.set(true);
     if (this.form.invalid) return;
     this.guardando.set(true);
-    const { contrasena: _, ...datos } = this.form.getRawValue();
-    const m = await this.api.guardarMedico({ ...datos, id: this.editando()?.id });
-    this.guardando.set(false);
-    this.dialogo.set(false);
-    this.toast.add({ severity: 'success', summary: 'Médico guardado', detail: m.nombre });
+    try {
+      const datos = this.form.getRawValue();
+      const m = await this.api.guardarMedico({ ...datos, id: this.editando()?.id });
+      this.dialogo.set(false);
+      this.toast.add({ severity: 'success', summary: 'Médico guardado', detail: m.nombre });
+    } catch (e) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: (e as Error).message });
+    } finally {
+      this.guardando.set(false);
+    }
   }
 }

@@ -1,0 +1,65 @@
+name: Build and deploy ASP.Net Core app to Azure Web App - app-medilnik-api
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: back
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build with dotnet
+        run: dotnet build src/MediLink.Api/MediLink.Api.csproj --configuration Release
+
+      - name: Publish API
+        run: dotnet publish src/MediLink.Api/MediLink.Api.csproj --configuration Release --no-build --output "${{ runner.temp }}/myapp"
+
+      - name: Upload artifact for deployment job
+        uses: actions/upload-artifact@v4
+        with:
+          name: .net-app
+          path: ${{ runner.temp }}/myapp
+          if-no-files-found: error
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Download artifact from build job
+        uses: actions/download-artifact@v4
+        with:
+          name: .net-app
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_59477BE1F69D4A05B00C0B39137412C2 }}
+          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_F2DFDBBBE2DA4C678AED6C9039CF7EB7 }}
+          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_530FB42D62BD46DCA9692C97F040B1F9 }}
+
+      - name: Deploy to Azure Web App
+        id: deploy-to-webapp
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'app-medilnik-api'
+          slot-name: 'Production'
+          package: .

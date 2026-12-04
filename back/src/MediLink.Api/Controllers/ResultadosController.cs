@@ -20,6 +20,14 @@ public sealed class ResultadosController(MediLinkDbContext db, TimeProvider cloc
 
     [HttpGet("{token}")]
     public async Task<ActionResult<ResultadosDto>> Resolve([StringLength(100)] string token, CancellationToken ct)
+        => await ResolveResults(token, ct);
+
+    [HttpPost("consulta")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<ResultadosDto>> Consult([FromBody] ConsultaResultados request, CancellationToken ct)
+        => await ResolveResults(request.Token, ct);
+
+    private async Task<ResultadosDto> ResolveResults(string token, CancellationToken ct)
     {
         var link = await ResolveLink(token, ct);
         var patient = await db.Pacientes.AsNoTracking().SingleAsync(x => x.Id == link.PacienteId, ct);
@@ -51,4 +59,6 @@ public sealed class ResultadosController(MediLinkDbContext db, TimeProvider cloc
 
     private IQueryable<Orden> Orders(EnlaceSeguro link) => db.Ordenes.AsNoTracking().Where(x => x.PacienteId == link.PacienteId
         && x.SucursalId == link.SucursalId && x.Estado == "cerrada" && (link.OrdenId == null || x.Id == link.OrdenId));
+
+    public sealed record ConsultaResultados([property: Required, StringLength(43, MinimumLength = 43)] string Token);
 }

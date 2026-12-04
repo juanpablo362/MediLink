@@ -16,6 +16,52 @@ public sealed class ApiTests
     private static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF");
 
     [Fact]
+    public async Task Patient_activation_is_single_use_and_only_grants_access_to_own_results()
+    {
+        using var app = new TestApi();
+        using var admin = await app.Login();
+        using var anonymous = app.CreateClient();
+        var branch = await Branch(admin);
+        var study = await Study(admin);
+        var patient = await Patient(admin);
+        var other = await TestApi.Read<PacienteDto>(await admin.PostAsJsonAsync("/api/v1/pacientes",
+            new { nombre = "Otro", apellidos = "Paciente", fechaNacimiento = "1980-04-12", sexo = "X" }));
+        var own = await Order(admin, branch.Id, patient.Id, study.Id);
+        var foreign = await Order(admin, branch.Id, other.Id, study.Id);
+        var file = await Upload(admin, own, study);
+        var foreignFile = await Upload(admin, foreign, study);
+        await Close(admin, own);
+        await Close(admin, foreign);
+        var inviteUrl = $"/api/v1/cuentas-paciente/{patient.Id}/invitaciones";
+        var expired = await TestApi.Read<PatientInvite>(await admin.PostAsync(inviteUrl, null));
+        await app.WithDb(async db =>
+        {
+            var invite = await db.InvitacionesPaciente.SingleAsync(x => x.TokenHash == TokenService.Hash(expired.Codigo));
+            invite.Expira = app.Clock.GetUtcNow().UtcDateTime.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        });
+        const string activation = "/api/v1/cuentas-paciente/activar";
+        var attempt = new { token = expired.Codigo, usuario = "paciente1", contrasena = TestApi.Password };
+        Assert.Equal(HttpStatusCode.Gone, (await anonymous.PostAsJsonAsync(activation, attempt)).StatusCode);
+        var valid = await TestApi.Read<PatientInvite>(await admin.PostAsync(inviteUrl, null));
+        attempt = new { token = valid.Codigo, attempt.usuario, attempt.contrasena };
+        Assert.Equal(HttpStatusCode.NoContent, (await anonymous.PostAsJsonAsync(activation, attempt)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await anonymous.PostAsJsonAsync(activation, attempt)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/v1/auth/login",
+            new { attempt.usuario, contrasena = "incorrecta", tipo = "paciente" })).StatusCode);
+        using var signedIn = await app.Login(attempt.usuario, "paciente");
+        var results = await TestApi.Read<ResultadosDto>(await signedIn.GetAsync("/api/v1/resultados/cuenta"), HttpStatusCode.OK);
+        Assert.Equal(own.Id, Assert.Single(results.Ordenes).Id);
+        Assert.Equal(Pdf, await signedIn.GetByteArrayAsync($"/api/v1/resultados/cuenta/archivos/{file.Id}"));
+        Assert.Equal(HttpStatusCode.NotFound, (await signedIn.GetAsync($"/api/v1/resultados/cuenta/archivos/{foreignFile.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await signedIn.GetAsync("/api/v1/ordenes")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await signedIn.PostAsync("/api/v1/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await signedIn.GetAsync("/api/v1/resultados/cuenta")).StatusCode);
+    }
+
+    private sealed record PatientInvite(string Codigo);
+
+    [Fact]
     public async Task Authentication_requires_real_password_and_logout_invalidates_token()
     {
         using var app = new TestApi();

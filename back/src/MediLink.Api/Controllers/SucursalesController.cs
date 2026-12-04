@@ -48,7 +48,7 @@ public sealed class SucursalesController(MediLinkDbContext db, CurrentAccess acc
     private async Task Apply(Sucursal item, SucursalRequest r, CancellationToken ct)
     {
         var ids = r.UsuarioIds.Distinct().ToList();
-        if (ids.Count != r.UsuarioIds.Count || await db.Cuentas.CountAsync(x => ids.Contains(x.Id) && x.Rol != "medico", ct) != ids.Count)
+        if (ids.Count != r.UsuarioIds.Count || await db.Cuentas.CountAsync(x => ids.Contains(x.Id) && (x.Rol == "admin" || x.Rol == "lab"), ct) != ids.Count)
             throw ApiException.Invalid("Las asignaciones deben contener usuarios de laboratorio válidos, sin duplicados.");
         item.Nombre = r.Nombre.Trim(); item.Direccion = r.Direccion.Trim(); item.Telefono = r.Telefono.Trim();
         item.Asignaciones.RemoveAll(x => !ids.Contains(x.UsuarioId));

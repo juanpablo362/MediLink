@@ -8,6 +8,7 @@ namespace MediLink.Api.Data;
 public abstract class MediLinkDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<Cuenta> Cuentas => Set<Cuenta>();
+    public DbSet<InvitacionPaciente> InvitacionesPaciente => Set<InvitacionPaciente>();
     public DbSet<Paciente> Pacientes => Set<Paciente>();
     public DbSet<Medico> Medicos => Set<Medico>();
     public DbSet<Estudio> Estudios => Set<Estudio>();
@@ -26,6 +27,11 @@ public abstract class MediLinkDbContext(DbContextOptions options) : DbContext(op
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Cuenta>().HasIndex(x => x.UsuarioNormalizado).IsUnique();
+        b.Entity<Cuenta>().HasIndex(x => x.PacienteId).IsUnique();
+        b.Entity<Cuenta>().HasOne<Paciente>().WithMany().HasForeignKey(x => x.PacienteId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InvitacionPaciente>().HasIndex(x => x.TokenHash).IsUnique();
+        b.Entity<InvitacionPaciente>().Property(x => x.Consumida).IsConcurrencyToken();
+        b.Entity<InvitacionPaciente>().HasOne<Paciente>().WithMany().HasForeignKey(x => x.PacienteId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<Cuenta>().Property(x => x.UsuarioNormalizado).HasMaxLength(80);
         b.Entity<Medico>().HasOne(x => x.Cuenta).WithOne().HasForeignKey<Medico>(x => x.Id).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Medico>().HasIndex(x => x.Cedula).IsUnique();

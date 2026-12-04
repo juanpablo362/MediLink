@@ -28,6 +28,24 @@ public sealed class InvitacionPaciente : Entity
     public bool Consumida { get; set; }
 }
 
+public sealed class DispositivoPush
+{
+    public string Fid { get; set; } = "";
+    public string CuentaId { get; set; } = "";
+    public Cuenta Cuenta { get; set; } = null!;
+    public string SecurityStamp { get; set; } = "";
+}
+
+public sealed class EnvioPush : Entity
+{
+    public string OrdenId { get; set; } = "";
+    public string Fid { get; set; } = "";
+    public string CuentaId { get; set; } = "";
+    public string SecurityStamp { get; set; } = "";
+    public DateTime FechaCierre { get; set; }
+    public DateTime ProximoIntento { get; set; }
+}
+
 public sealed class Paciente : Entity
 {
     public string Nombre { get; set; } = "";

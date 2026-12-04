@@ -180,6 +180,27 @@ namespace MediLink.Api.Data.Migrations.Postgres
                     b.ToTable("Cuentas");
                 });
 
+            modelBuilder.Entity("MediLink.Api.Domain.DispositivoPush", b =>
+                {
+                    b.Property<string>("Fid")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("CuentaId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Fid");
+
+                    b.HasIndex("CuentaId");
+
+                    b.ToTable("DispositivosPush");
+                });
+
             modelBuilder.Entity("MediLink.Api.Domain.EnlaceSeguro", b =>
                 {
                     b.Property<string>("Id")
@@ -221,6 +242,42 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .IsUnique();
 
                     b.ToTable("Enlaces");
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.EnvioPush", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CuentaId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("FechaCierre")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fid")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OrdenId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("ProximoIntento")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrdenId");
+
+                    b.HasIndex("ProximoIntento", "Id");
+
+                    b.ToTable("EnviosPush");
                 });
 
             modelBuilder.Entity("MediLink.Api.Domain.Estudio", b =>
@@ -545,6 +602,17 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("MediLink.Api.Domain.DispositivoPush", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Cuenta", "Cuenta")
+                        .WithMany()
+                        .HasForeignKey("CuentaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cuenta");
+                });
+
             modelBuilder.Entity("MediLink.Api.Domain.EnlaceSeguro", b =>
                 {
                     b.HasOne("MediLink.Api.Domain.Orden", null)
@@ -562,6 +630,15 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .WithMany()
                         .HasForeignKey("SucursalId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.EnvioPush", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Orden", null)
+                        .WithMany()
+                        .HasForeignKey("OrdenId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -175,6 +175,27 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                     b.ToTable("Cuentas");
                 });
 
+            modelBuilder.Entity("MediLink.Api.Domain.DispositivoPush", b =>
+                {
+                    b.Property<string>("Fid")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CuentaId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Fid");
+
+                    b.HasIndex("CuentaId");
+
+                    b.ToTable("DispositivosPush");
+                });
+
             modelBuilder.Entity("MediLink.Api.Domain.EnlaceSeguro", b =>
                 {
                     b.Property<string>("Id")
@@ -216,6 +237,42 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .IsUnique();
 
                     b.ToTable("Enlaces");
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.EnvioPush", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CuentaId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FechaCierre")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Fid")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OrdenId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ProximoIntento")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrdenId");
+
+                    b.HasIndex("ProximoIntento", "Id");
+
+                    b.ToTable("EnviosPush");
                 });
 
             modelBuilder.Entity("MediLink.Api.Domain.Estudio", b =>
@@ -540,6 +597,17 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("MediLink.Api.Domain.DispositivoPush", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Cuenta", "Cuenta")
+                        .WithMany()
+                        .HasForeignKey("CuentaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cuenta");
+                });
+
             modelBuilder.Entity("MediLink.Api.Domain.EnlaceSeguro", b =>
                 {
                     b.HasOne("MediLink.Api.Domain.Orden", null)
@@ -557,6 +625,15 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .WithMany()
                         .HasForeignKey("SucursalId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.EnvioPush", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Orden", null)
+                        .WithMany()
+                        .HasForeignKey("OrdenId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using MediLink.Api.Contracts;
 using MediLink.Api.Data;
+using MediLink.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -19,7 +20,7 @@ public sealed class TestClock : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-public sealed class TestApi(bool development = false) : WebApplicationFactory<Program>
+public sealed class TestApi(bool development = false, IPushSender? push = null) : WebApplicationFactory<Program>
 {
     public const string Password = "Test-only-password-2026!";
     private readonly string root = Path.Combine(Path.GetTempPath(), "medilink-tests", Guid.NewGuid().ToString("N"));
@@ -52,7 +53,11 @@ public sealed class TestApi(bool development = false) : WebApplicationFactory<Pr
             ["Bootstrap:Usuario"] = "admin", ["Bootstrap:Nombre"] = "Admin de pruebas", ["Bootstrap:Correo"] = "admin@example.test",
             ["Logging:LogLevel:Default"] = "Warning"
         }));
-        builder.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
+        builder.ConfigureServices(s =>
+        {
+            s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
+            if (push is not null) s.Replace(ServiceDescriptor.Singleton(push));
+        });
     }
 
     public async Task<HttpClient> Login(string user = "admin", string type = "lab")

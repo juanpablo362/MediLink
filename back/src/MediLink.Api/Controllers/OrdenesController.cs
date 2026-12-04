@@ -12,7 +12,7 @@ namespace MediLink.Api.Controllers;
 
 [ApiController, Route("api/v1/ordenes")]
 public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access, TimeProvider clock,
-    ResultStorage storage, ILogger<OrdenesController> logger) : ControllerBase
+    ResultStorage storage, IPushSender push, ILogger<OrdenesController> logger) : ControllerBase
 {
     [HttpGet]
     public async Task<Page<OrdenDto>> List([FromQuery(Name = "")] PageQuery page, [FromQuery, StringLength(32)] string? sucursalId,
@@ -83,7 +83,20 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         if (order.Estado != "abierta") throw ApiException.Conflict("La orden ya está lista.");
         if (order.Estudios.Count == 0 || order.Estudios.Any(x => x.Adjuntos.Count == 0))
             throw ApiException.Conflict("Cada estudio necesita al menos un resultado para cerrar la orden.");
-        order.Estado = "cerrada"; order.FechaCierre = clock.GetUtcNow().UtcDateTime;
+        var now = clock.GetUtcNow().UtcDateTime;
+        order.Estado = "cerrada"; order.FechaCierre = now;
+        if (push.Enabled)
+        {
+            var recipients = await db.DispositivosPush.AsNoTracking()
+                .Where(x => x.Cuenta.PacienteId == order.PacienteId && x.Cuenta.Activo
+                    && x.Cuenta.Rol == "paciente" && x.SecurityStamp == x.Cuenta.SecurityStamp)
+                .ToListAsync(ct);
+            db.EnviosPush.AddRange(recipients.Select(x => new EnvioPush
+            {
+                OrdenId = id, Fid = x.Fid, CuentaId = x.CuentaId, SecurityStamp = x.SecurityStamp,
+                FechaCierre = now, ProximoIntento = now
+            }));
+        }
         Record(order, "orden-cerrada", "Resultados listos"); await db.SaveChangesAsync(ct); return order.ToDto();
     }
 

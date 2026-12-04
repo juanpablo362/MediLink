@@ -5,6 +5,7 @@ using System.Text;
 using MediLink.Api.Contracts;
 using MediLink.Api.Data;
 using MediLink.Api.Security;
+using MediLink.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -69,6 +70,54 @@ public sealed class ApiTests
     }
 
     private sealed record PatientInvite(string Codigo);
+
+    [Fact]
+    public async Task Closing_order_notifies_the_registered_patient_and_logout_invalidates_the_binding()
+    {
+        var sender = new TestPushSender();
+        using var app = new TestApi(push: sender);
+        using var admin = await app.Login();
+        var branch = await Branch(admin);
+        var patient = await Patient(admin);
+        var study = await Study(admin);
+        var order = await Order(admin, branch.Id, patient.Id, study.Id);
+        await Upload(admin, order, study);
+
+        var invite = await TestApi.Read<PatientInvite>(
+            await admin.PostAsync($"/api/v1/cuentas-paciente/{patient.Id}/invitaciones", null));
+        using var anon = app.CreateClient();
+        var activation = new { token = invite.Codigo, usuario = "paciente-push", contrasena = TestApi.Password };
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/api/v1/cuentas-paciente/activar", activation)).StatusCode);
+        using var account = await app.Login(activation.usuario, "paciente");
+        const string registration = "/api/v1/cuentas-paciente/dispositivo-push";
+        var device = new { fid = new string('c', 22) };
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync(registration, device)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await account.PutAsJsonAsync(registration, device)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await account.PutAsJsonAsync(registration, device)).StatusCode);
+
+        await Close(admin, order);
+        var delivery = await sender.Delivered.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(device.fid, delivery.Fid);
+        Assert.Equal(HttpStatusCode.NoContent, (await account.PostAsync("/api/v1/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await account.PutAsJsonAsync(registration, device)).StatusCode);
+        var nextOrder = await Order(admin, branch.Id, patient.Id, study.Id);
+        await Upload(admin, nextOrder, study);
+        await Close(admin, nextOrder);
+        await app.WithDb(async db => Assert.False(await db.EnviosPush.AnyAsync(x => x.OrdenId == nextOrder.Id)));
+    }
+
+    private sealed class TestPushSender : IPushSender
+    {
+        public bool Enabled => true;
+        public TaskCompletionSource<(string Fid, string DeliveryId)> Delivered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<HttpStatusCode> Send(string fid, string deliveryId, CancellationToken ct)
+        {
+            Delivered.TrySetResult((fid, deliveryId));
+            return Task.FromResult(HttpStatusCode.OK);
+        }
+    }
 
     [Fact]
     public async Task Authentication_requires_real_password_and_logout_invalidates_token()

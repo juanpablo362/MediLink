@@ -272,6 +272,16 @@ export class MockApiService {
 
   // ---------- Enlaces seguros ----------
 
+  async crearInvitacionPaciente(pacienteId: Id): Promise<{ codigo: string; expira: string }> {
+    try {
+      return await firstValueFrom(
+        this.http.post<{ codigo: string; expira: string }>(`${this.base}/cuentas-paciente/${encodeURIComponent(pacienteId)}/invitaciones`, {}),
+      );
+    } catch (err) {
+      throw new Error(extraerErrorApi(err, 'No se pudo generar el código de activación.'));
+    }
+  }
+
   async crearEnlace(pacienteId: Id, ordenId?: Id): Promise<EnlaceSeguro> {
     const sucursalId = this.session.lab()?.sucursalId;
     if (!sucursalId) throw new Error('Selecciona una sucursal activa.');

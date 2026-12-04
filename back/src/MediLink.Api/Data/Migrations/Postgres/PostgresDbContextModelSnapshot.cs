@@ -145,6 +145,9 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("PacienteId")
+                        .HasColumnType("text");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text");
@@ -167,6 +170,9 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .HasColumnType("character varying(80)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PacienteId")
+                        .IsUnique();
 
                     b.HasIndex("UsuarioNormalizado")
                         .IsUnique();
@@ -290,6 +296,36 @@ namespace MediLink.Api.Data.Migrations.Postgres
                     b.HasKey("Id");
 
                     b.ToTable("Instituciones");
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.InvitacionPaciente", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Consumida")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("Expira")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PacienteId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PacienteId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("InvitacionesPaciente");
                 });
 
             modelBuilder.Entity("MediLink.Api.Domain.Medico", b =>
@@ -501,6 +537,14 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MediLink.Api.Domain.Cuenta", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Paciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("MediLink.Api.Domain.EnlaceSeguro", b =>
                 {
                     b.HasOne("MediLink.Api.Domain.Orden", null)
@@ -518,6 +562,15 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .WithMany()
                         .HasForeignKey("SucursalId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.InvitacionPaciente", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Paciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -13,10 +13,19 @@ public sealed class Cuenta : Entity
     public string UsuarioNormalizado { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public string Rol { get; set; } = "lab";
+    public string? PacienteId { get; set; }
     public bool Activo { get; set; } = true;
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
     public int Fallos { get; set; }
     public DateTime? BloqueadoHasta { get; set; }
+}
+
+public sealed class InvitacionPaciente : Entity
+{
+    public string PacienteId { get; set; } = "";
+    public string TokenHash { get; set; } = "";
+    public DateTime Expira { get; set; }
+    public bool Consumida { get; set; }
 }
 
 public sealed class Paciente : Entity

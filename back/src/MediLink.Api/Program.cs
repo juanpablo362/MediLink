@@ -87,7 +87,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization(o =>
 {
-    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireRole("admin", "lab", "medico").Build();
     o.AddPolicy("Lab", p => p.RequireRole("admin", "lab"));
 });
 

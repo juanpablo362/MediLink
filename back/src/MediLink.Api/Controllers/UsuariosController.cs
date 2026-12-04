@@ -16,7 +16,7 @@ public sealed class UsuariosController(MediLinkDbContext db, IPasswordHasher<Cue
     [HttpGet]
     public Task<Page<UsuarioDto>> List([FromQuery(Name = "")] PageQuery page, CancellationToken ct)
     {
-        var query = db.Cuentas.AsNoTracking().Where(x => x.Rol != "medico");
+        var query = db.Cuentas.AsNoTracking().Where(x => x.Rol == "admin" || x.Rol == "lab");
         if (!string.IsNullOrWhiteSpace(page.Q))
         {
             var q = page.Q.Trim().ToLowerInvariant();
@@ -27,7 +27,7 @@ public sealed class UsuariosController(MediLinkDbContext db, IPasswordHasher<Cue
 
     [HttpGet("{id}")]
     public async Task<ActionResult<UsuarioDto>> Get(string id, CancellationToken ct) =>
-        (await db.Cuentas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Rol != "medico", ct) ?? throw ApiException.NotFound()).ToDto();
+        (await db.Cuentas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && (x.Rol == "admin" || x.Rol == "lab"), ct) ?? throw ApiException.NotFound()).ToDto();
 
     [HttpPost]
     public async Task<ActionResult<UsuarioDto>> Create(UsuarioRequest request, CancellationToken ct)
@@ -41,7 +41,7 @@ public sealed class UsuariosController(MediLinkDbContext db, IPasswordHasher<Cue
     [HttpPut("{id}")]
     public async Task<ActionResult<UsuarioDto>> Update(string id, UsuarioRequest request, CancellationToken ct)
     {
-        var account = await db.Cuentas.SingleOrDefaultAsync(x => x.Id == id && x.Rol != "medico", ct) ?? throw ApiException.NotFound();
+        var account = await db.Cuentas.SingleOrDefaultAsync(x => x.Id == id && (x.Rol == "admin" || x.Rol == "lab"), ct) ?? throw ApiException.NotFound();
         if (id == access.Id && (!request.Activo || request.Rol != "admin"))
             throw ApiException.Conflict("No puedes desactivar ni quitar el rol de tu propia cuenta administradora.");
         AccountEditor.Apply(account, request, passwords, creating: false); account.Rol = request.Rol;

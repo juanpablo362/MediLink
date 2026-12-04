@@ -140,6 +140,9 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PacienteId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -162,6 +165,9 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PacienteId")
+                        .IsUnique();
 
                     b.HasIndex("UsuarioNormalizado")
                         .IsUnique();
@@ -285,6 +291,36 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                     b.HasKey("Id");
 
                     b.ToTable("Instituciones");
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.InvitacionPaciente", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Consumida")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Expira")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PacienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PacienteId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("InvitacionesPaciente");
                 });
 
             modelBuilder.Entity("MediLink.Api.Domain.Medico", b =>
@@ -496,6 +532,14 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MediLink.Api.Domain.Cuenta", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Paciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("MediLink.Api.Domain.EnlaceSeguro", b =>
                 {
                     b.HasOne("MediLink.Api.Domain.Orden", null)
@@ -513,6 +557,15 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .WithMany()
                         .HasForeignKey("SucursalId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MediLink.Api.Domain.InvitacionPaciente", b =>
+                {
+                    b.HasOne("MediLink.Api.Domain.Paciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

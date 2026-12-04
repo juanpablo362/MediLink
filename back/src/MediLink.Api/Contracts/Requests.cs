@@ -15,7 +15,14 @@ public sealed class LoginRequest
 {
     [Required, StringLength(80)] public string Usuario { get; set; } = "";
     [Required, StringLength(128)] public string Contrasena { get; set; } = "";
-    [RegularExpression("^(lab|medico)$")] public string Tipo { get; set; } = "lab";
+    [Required, RegularExpression("^(lab|medico|paciente)$")] public string Tipo { get; set; } = "lab";
+}
+
+public sealed class ActivarCuentaPacienteRequest
+{
+    [Required, RegularExpression("^[A-Za-z0-9_-]{43}$")] public string Token { get; set; } = "";
+    [Required, RegularExpression("^[a-zA-Z0-9._-]{3,80}$")] public string Usuario { get; set; } = "";
+    [Required, StringLength(128, MinimumLength = 12)] public string Contrasena { get; set; } = "";
 }
 
 public class AccesoRequest

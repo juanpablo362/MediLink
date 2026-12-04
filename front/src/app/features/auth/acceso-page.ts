@@ -44,17 +44,6 @@ export default class AccesoPage implements OnInit {
     { icono: 'pi pi-user-plus', texto: 'Acceso para médicos a los estudios de sus pacientes' },
   ];
 
-  protected readonly demos: Record<Perfil, { usuario: string; etiqueta: string }[]> = {
-    lab: [
-      { usuario: 'mochoa', etiqueta: 'Administradora · 2 sucursales' },
-      { usuario: 'trivera', etiqueta: 'Laboratorista' },
-    ],
-    medico: [
-      { usuario: 'emarquez', etiqueta: 'Dra. Elena Márquez' },
-      { usuario: 'rsaldana', etiqueta: 'Dr. Rodrigo Saldaña' },
-    ],
-  };
-
   protected readonly form = this.fb.nonNullable.group({
     usuario: ['', Validators.required],
     contrasena: ['', Validators.required],
@@ -74,10 +63,6 @@ export default class AccesoPage implements OnInit {
   protected invalido(campo: 'usuario' | 'contrasena'): boolean {
     const c = this.form.controls[campo];
     return c.invalid && (c.touched || this.enviado());
-  }
-
-  protected usarDemo(usuario: string): void {
-    this.form.setValue({ usuario, contrasena: 'demo' });
   }
 
   protected async entrar(): Promise<void> {

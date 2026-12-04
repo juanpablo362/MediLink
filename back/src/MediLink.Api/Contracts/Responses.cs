@@ -18,7 +18,7 @@ public sealed record ActividadDto(string Id, string Tipo, string OrdenId, string
 public sealed record SesionDto(string Id, string Nombre, string Tipo, string Rol, IReadOnlyList<SucursalDto> Sucursales);
 public sealed record TokenDto(string AccessToken, string TokenType, DateTime Expira, SesionDto Sesion);
 public sealed record ResultadoEstudioDto(string EstudioId, string Clave, string Nombre, bool Dicom, IReadOnlyList<AdjuntoDto> Adjuntos);
-public sealed record ResultadoOrdenDto(string Id, int Folio, DateTime FechaEntrega, IReadOnlyList<ResultadoEstudioDto> Estudios);
+public sealed record ResultadoOrdenDto(string Id, int Folio, DateTime FechaEntrega, string Estado, IReadOnlyList<ResultadoEstudioDto> Estudios);
 public sealed record ResultadosDto(string Estado, string PacienteNombre, DateTime? Expira, IReadOnlyList<ResultadoOrdenDto> Ordenes);
 
 public static class Dto

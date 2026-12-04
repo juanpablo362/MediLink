@@ -6,6 +6,7 @@
   header="Compartir resultados"
   [style]="{ width: '34rem' }"
   [breakpoints]="{ '640px': '95vw' }"
+  (onHide)="limpiarInvitacion()"
 >
   @if (paciente(); as p) {
     <p class="text-sm text-bone-600">
@@ -63,5 +64,20 @@
         (onClick)="abrirWhatsApp(p.telefono)"
       />
     </div>
+    <section class="mt-6 border-t pt-4">
+      <p-button label="Generar código de activación"
+        [loading]="generandoInvitacion()" [disabled]="!!invitacion()"
+        severity="secondary" (onClick)="generarInvitacion()" />
+      @if (invitacion(); as inv) {
+        <label class="field-label" for="codigo-cuenta">Código de activación</label>
+        <input pInputText id="codigo-cuenta" class="w-full" [value]="inv.codigo" readonly
+          (focus)="$any($event.target).select()" />
+        <p class="field-hint">Compártelo con el paciente para que active su cuenta desde la app.
+          Vence el {{ inv.expira | date: "dd/MM/yyyy 'a las' HH:mm" }}.</p>
+      }
+      @if (errorInvitacion(); as error) {
+        <p role="alert" class="field-hint">{{ error }}</p>
+      }
+    </section>
   }
 </p-dialog>

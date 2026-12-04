@@ -28,6 +28,9 @@ export class ShareLinkDialog {
   protected readonly generando = signal(false);
   protected readonly enviando = signal(false);
   protected readonly copiado = signal(false);
+  protected readonly invitacion = signal<{ codigo: string; expira: string } | null>(null);
+  protected readonly generandoInvitacion = signal(false);
+  protected readonly errorInvitacion = signal('');
 
   protected readonly paciente = computed(() => this.api.pacientesPorId().get(this.pacienteId()));
   protected readonly nombre = computed(() => nombreCompleto(this.paciente()));
@@ -52,6 +55,28 @@ export class ShareLinkDialog {
     await navigator.clipboard.writeText(this.url());
     this.copiado.set(true);
     setTimeout(() => this.copiado.set(false), 2000);
+  }
+
+  protected async generarInvitacion(): Promise<void> {
+    if (this.generandoInvitacion()) return;
+    this.generandoInvitacion.set(true);
+    this.errorInvitacion.set('');
+    const pacienteId = this.pacienteId();
+    try {
+      const invitacion = await this.api.crearInvitacionPaciente(pacienteId);
+      if (this.visible() && pacienteId === this.pacienteId()) this.invitacion.set(invitacion);
+    } catch (err) {
+      if (this.visible() && pacienteId === this.pacienteId()) {
+        this.errorInvitacion.set(err instanceof Error ? err.message : 'Intenta de nuevo.');
+      }
+    } finally {
+      this.generandoInvitacion.set(false);
+    }
+  }
+
+  protected limpiarInvitacion(): void {
+    this.invitacion.set(null);
+    this.errorInvitacion.set('');
   }
 
   protected async enviarCorreo(correo: string): Promise<void> {

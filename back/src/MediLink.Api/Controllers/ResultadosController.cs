@@ -37,7 +37,7 @@ public sealed class ResultadosController(MediLinkDbContext db, TimeProvider cloc
         var link = await ResolveLink(token, ct);
         var attachment = await Orders(link).SelectMany(x => x.Estudios).SelectMany(x => x.Adjuntos)
             .SingleOrDefaultAsync(x => x.Id == adjuntoId, ct) ?? throw ApiException.NotFound();
-        return File(storage.Open(attachment.StorageKey), attachment.Tipo == "pdf" ? "application/pdf" : "application/dicom", attachment.Nombre, enableRangeProcessing: true);
+        return File(await storage.Open(attachment.StorageKey, ct), attachment.Tipo == "pdf" ? "application/pdf" : "application/dicom", attachment.Nombre, enableRangeProcessing: true);
     }
 
     private async Task<EnlaceSeguro> ResolveLink(string token, CancellationToken ct)

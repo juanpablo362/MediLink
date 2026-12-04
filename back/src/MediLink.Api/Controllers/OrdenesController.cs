@@ -102,7 +102,7 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         var order = await access.Order(id, ct);
         var keys = order.Estudios.SelectMany(x => x.Adjuntos).Select(x => x.StorageKey).ToList();
         db.Ordenes.Remove(order); await db.SaveChangesAsync(ct);
-        foreach (var key in keys) Cleanup(key);
+        foreach (var key in keys) await Cleanup(key);
         return NoContent();
     }
 
@@ -123,7 +123,7 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
             study.Adjuntos.Add(attachment);
             Record(order, "resultado-adjunto", "Resultado adjuntado"); await db.SaveChangesAsync(ct);
         }
-        catch { Cleanup(saved.Key); throw; }
+        catch { await Cleanup(saved.Key); throw; }
         return Created($"/api/v1/ordenes/{id}/estudios/{estudioId}/adjuntos/{attachment.Id}/contenido", attachment.ToDto());
     }
 
@@ -134,7 +134,7 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         var item = order.Estudios.Where(x => x.EstudioId == estudioId).SelectMany(x => x.Adjuntos)
             .SingleOrDefault(x => x.Id == adjuntoId) ?? throw ApiException.NotFound();
         db.Adjuntos.Remove(item); Record(order, "resultado-eliminado", "Resultado eliminado");
-        await db.SaveChangesAsync(ct); Cleanup(item.StorageKey); return NoContent();
+        await db.SaveChangesAsync(ct); await Cleanup(item.StorageKey); return NoContent();
     }
 
     [HttpGet("{id}/estudios/{estudioId}/adjuntos/{adjuntoId}/contenido")]
@@ -144,7 +144,7 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         if (order.Estado != "cerrada") throw ApiException.Conflict("Los resultados solo están disponibles cuando la orden está lista.");
         var attachment = order.Estudios.Where(x => x.EstudioId == estudioId).SelectMany(x => x.Adjuntos)
             .SingleOrDefault(x => x.Id == adjuntoId) ?? throw ApiException.NotFound();
-        return File(storage.Open(attachment.StorageKey), attachment.Tipo == "pdf" ? "application/pdf" : "application/dicom", attachment.Nombre, enableRangeProcessing: true);
+        return File(await storage.Open(attachment.StorageKey, ct), attachment.Tipo == "pdf" ? "application/pdf" : "application/dicom", attachment.Nombre, enableRangeProcessing: true);
     }
 
     private void Record(Orden order, string type, string description)
@@ -154,10 +154,13 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
     }
     private static void RequireOpen(Orden order)
     { if (order.Estado != "abierta") throw ApiException.Conflict("Reabre la orden antes de modificar los resultados."); }
-    private void Cleanup(string key)
+    private async Task Cleanup(string key)
     {
-        try { storage.Delete(key); }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try { await storage.Delete(key, timeout.Token); }
         catch (IOException ex) { logger.LogWarning(ex, "No se pudo limpiar el archivo {StorageKey}", key); }
         catch (UnauthorizedAccessException ex) { logger.LogWarning(ex, "No se pudo limpiar el archivo {StorageKey}", key); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ApiException)
+        { logger.LogWarning("No se pudo limpiar el archivo remoto {StorageKey} ({ErrorType})", key, ex.GetType().Name); }
     }
 }

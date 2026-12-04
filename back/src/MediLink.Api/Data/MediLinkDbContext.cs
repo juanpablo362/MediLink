@@ -9,6 +9,8 @@ public abstract class MediLinkDbContext(DbContextOptions options) : DbContext(op
 {
     public DbSet<Cuenta> Cuentas => Set<Cuenta>();
     public DbSet<InvitacionPaciente> InvitacionesPaciente => Set<InvitacionPaciente>();
+    public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
+    public DbSet<EnvioPush> EnviosPush => Set<EnvioPush>();
     public DbSet<Paciente> Pacientes => Set<Paciente>();
     public DbSet<Medico> Medicos => Set<Medico>();
     public DbSet<Estudio> Estudios => Set<Estudio>();
@@ -28,6 +30,11 @@ public abstract class MediLinkDbContext(DbContextOptions options) : DbContext(op
     {
         b.Entity<Cuenta>().HasIndex(x => x.UsuarioNormalizado).IsUnique();
         b.Entity<Cuenta>().HasIndex(x => x.PacienteId).IsUnique();
+        b.Entity<DispositivoPush>().HasKey(x => x.Fid);
+        b.Entity<DispositivoPush>().Property(x => x.Fid).HasMaxLength(64);
+        b.Entity<DispositivoPush>().HasOne(x => x.Cuenta).WithMany().HasForeignKey(x => x.CuentaId);
+        b.Entity<EnvioPush>().HasOne<Orden>().WithMany().HasForeignKey(x => x.OrdenId);
+        b.Entity<EnvioPush>().HasIndex(x => new { x.ProximoIntento, x.Id });
         b.Entity<Cuenta>().HasOne<Paciente>().WithMany().HasForeignKey(x => x.PacienteId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<InvitacionPaciente>().HasIndex(x => x.TokenHash).IsUnique();
         b.Entity<InvitacionPaciente>().Property(x => x.Consumida).IsConcurrencyToken();

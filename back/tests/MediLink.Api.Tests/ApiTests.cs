@@ -28,8 +28,11 @@ public sealed class ApiTests
             new { nombre = "Otro", apellidos = "Paciente", fechaNacimiento = "1980-04-12", sexo = "X" }));
         var own = await Order(admin, branch.Id, patient.Id, study.Id);
         var foreign = await Order(admin, branch.Id, other.Id, study.Id);
+        var pending = await Order(admin, branch.Id, patient.Id, study.Id);
+        await Order(admin, branch.Id, other.Id, study.Id);
         var file = await Upload(admin, own, study);
         var foreignFile = await Upload(admin, foreign, study);
+        var pendingFile = await Upload(admin, pending, study);
         await Close(admin, own);
         await Close(admin, foreign);
         var inviteUrl = $"/api/v1/cuentas-paciente/{patient.Id}/invitaciones";
@@ -52,6 +55,12 @@ public sealed class ApiTests
         using var signedIn = await app.Login(attempt.usuario, "paciente");
         var results = await TestApi.Read<ResultadosDto>(await signedIn.GetAsync("/api/v1/resultados/cuenta"), HttpStatusCode.OK);
         Assert.Equal(own.Id, Assert.Single(results.Ordenes).Id);
+        var full = await TestApi.Read<ResultadosDto>(await signedIn.GetAsync("/api/v1/resultados/cuenta?incluirPendientes=true"), HttpStatusCode.OK);
+        Assert.Equal(2, full.Ordenes.Count);
+        var pendingResult = Assert.Single(full.Ordenes, x => x.Id == pending.Id);
+        Assert.Equal("abierta", pendingResult.Estado);
+        Assert.Empty(Assert.Single(pendingResult.Estudios).Adjuntos);
+        Assert.Equal(HttpStatusCode.NotFound, (await signedIn.GetAsync($"/api/v1/resultados/cuenta/archivos/{pendingFile.Id}")).StatusCode);
         Assert.Equal(Pdf, await signedIn.GetByteArrayAsync($"/api/v1/resultados/cuenta/archivos/{file.Id}"));
         Assert.Equal(HttpStatusCode.NotFound, (await signedIn.GetAsync($"/api/v1/resultados/cuenta/archivos/{foreignFile.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await signedIn.GetAsync("/api/v1/ordenes")).StatusCode);

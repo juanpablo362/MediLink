@@ -26,10 +26,13 @@ public sealed class ResultadosController(MediLinkDbContext db, TimeProvider cloc
     }
 
     [HttpGet("cuenta"), Authorize(Roles = "paciente")]
-    public async Task<ActionResult<ResultadosDto>> ResolveAccount(CancellationToken ct)
+    public async Task<ActionResult<ResultadosDto>> ResolveAccount([FromQuery] bool incluirPendientes, CancellationToken ct)
     {
         var patientId = await PatientId(ct);
-        return await ResultsFor(patientId, null, ClosedOrders(patientId), ct);
+        var orders = incluirPendientes
+            ? PatientOrders(patientId).Where(x => x.Estado == "abierta" || x.Estado == "cerrada")
+            : ClosedOrders(patientId);
+        return await ResultsFor(patientId, null, orders, ct);
     }
 
     private async Task<ResultadosDto> ResultsFor(string patientId, DateTime? expires, IQueryable<Orden> query, CancellationToken ct)
@@ -38,9 +41,9 @@ public sealed class ResultadosController(MediLinkDbContext db, TimeProvider cloc
         var orders = await query.Include(x => x.Estudios).ThenInclude(x => x.Estudio)
             .Include(x => x.Estudios).ThenInclude(x => x.Adjuntos).AsSplitQuery().OrderByDescending(x => x.Folio).ToListAsync(ct);
         return new ResultadosDto("ok", $"{patient.Nombre} {patient.Apellidos}", expires,
-            orders.Select(x => new ResultadoOrdenDto(x.Id, x.Folio, x.FechaEntrega,
+            orders.Select(x => new ResultadoOrdenDto(x.Id, x.Folio, x.FechaEntrega, x.Estado,
                 x.Estudios.Select(e => new ResultadoEstudioDto(e.EstudioId, e.Estudio.Clave, e.Estudio.Nombre, e.Estudio.Dicom,
-                    e.Adjuntos.Select(Dto.ToDto).ToList())).ToList())).ToList());
+                    x.Estado == "cerrada" ? e.Adjuntos.Select(Dto.ToDto).ToList() : [])).ToList())).ToList());
     }
 
     [HttpGet("{token}/archivos/{adjuntoId}"), AllowAnonymous, EnableRateLimiting("public")]
@@ -74,8 +77,11 @@ public sealed class ResultadosController(MediLinkDbContext db, TimeProvider cloc
         await db.Cuentas.Where(x => x.Id == access.Id).Select(x => x.PacienteId).SingleAsync(ct)
         ?? throw ApiException.NotFound();
 
+    private IQueryable<Orden> PatientOrders(string patientId) =>
+        db.Ordenes.AsNoTracking().Where(x => x.PacienteId == patientId);
+
     private IQueryable<Orden> ClosedOrders(string patientId) =>
-        db.Ordenes.AsNoTracking().Where(x => x.PacienteId == patientId && x.Estado == "cerrada");
+        PatientOrders(patientId).Where(x => x.Estado == "cerrada");
 
     private IQueryable<Orden> Orders(EnlaceSeguro link) => ClosedOrders(link.PacienteId)
         .Where(x => x.SucursalId == link.SucursalId && (link.OrdenId == null || x.Id == link.OrdenId));

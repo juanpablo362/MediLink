@@ -46,6 +46,10 @@ builder.Services.AddScoped<CurrentAccess>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IPasswordHasher<Cuenta>, PasswordHasher<Cuenta>>();
 builder.Services.AddSingleton<ResultStorage>();
+builder.Services.AddSingleton<CloudinaryResultStorage>();
+builder.Services.AddHttpClient("Cloudinary")
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddControllers();

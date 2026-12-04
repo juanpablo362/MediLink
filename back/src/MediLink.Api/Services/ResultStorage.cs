@@ -6,9 +6,11 @@ public sealed class ResultStorage
 {
     public const long MaxFileBytes = 500L * 1024 * 1024;
     private readonly string root;
+    private readonly CloudinaryResultStorage cloudinary;
 
-    public ResultStorage(IConfiguration config, IWebHostEnvironment env)
+    public ResultStorage(IConfiguration config, IWebHostEnvironment env, CloudinaryResultStorage cloudinary)
     {
+        this.cloudinary = cloudinary;
         root = Path.GetFullPath(config["Storage:Path"] ?? "App_Data/results", env.ContentRootPath);
         Directory.CreateDirectory(root);
     }
@@ -28,6 +30,14 @@ public sealed class ResultStorage
             || (type == "dicom" && (read < 132 || Encoding.ASCII.GetString(header, 128, 4) != "DICM")))
             throw ApiException.Invalid("El contenido no corresponde al formato declarado. DICOM requiere cabecera Part 10.");
         var key = Guid.NewGuid().ToString("N");
+        if (cloudinary.Enabled)
+        {
+            var id = key + extension;
+            source.Position = 0;
+            await cloudinary.Upload(id, source, file.Length, ct);
+            return (CloudinaryResultStorage.KeyPrefix + id, name, type);
+        }
+
         try
         {
             await using var target = new FileStream(PathFor(key), FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
@@ -36,19 +46,35 @@ public sealed class ResultStorage
         }
         catch
         {
-            Delete(key);
+            File.Delete(PathFor(key));
             throw;
         }
         return (key, name, type);
     }
 
-    public FileStream Open(string key)
+    public async Task<Stream> Open(string key, CancellationToken ct)
     {
+        if (key.StartsWith(CloudinaryResultStorage.KeyPrefix, StringComparison.Ordinal))
+            return await cloudinary.Open(CloudinaryId(key), ct);
         try { return new FileStream(PathFor(key), FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true); }
         catch (FileNotFoundException) { throw ApiException.NotFound(); }
     }
 
-    public void Delete(string key) => File.Delete(PathFor(key));
-    private string PathFor(string key) => key.Length == 32 && key.All(Uri.IsHexDigit)
+    public async Task Delete(string key, CancellationToken ct)
+    {
+        if (key.StartsWith(CloudinaryResultStorage.KeyPrefix, StringComparison.Ordinal))
+            await cloudinary.Delete(CloudinaryId(key), ct);
+        else File.Delete(PathFor(key));
+    }
+
+    private static string CloudinaryId(string key)
+    {
+        var id = key[CloudinaryResultStorage.KeyPrefix.Length..];
+        return IsLocalKey(Path.GetFileNameWithoutExtension(id)) && Path.GetExtension(id) is ".pdf" or ".dcm" or ".dicom"
+            && Path.GetFileName(id) == id ? id : throw new InvalidOperationException("Clave de almacenamiento inválida.");
+    }
+
+    private static bool IsLocalKey(string key) => key.Length == 32 && key.All(Uri.IsHexDigit);
+    private string PathFor(string key) => IsLocalKey(key)
         ? Path.Combine(root, key) : throw new InvalidOperationException("Clave de almacenamiento inválida.");
 }

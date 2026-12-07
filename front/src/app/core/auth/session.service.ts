@@ -3,26 +3,23 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { environment } from '@env/environment';
+import { mensajeApi } from '@core/api/api-error';
+import { MedicoApiService } from '@core/api/medico-api.service';
+import { MedicoSessionService, SesionMedico } from './medico-session.service';
 import { Id, RolUsuario, Sucursal } from '@core/models';
 
-export type Sesion =
-  | {
-      tipo: 'lab';
-      usuarioId: Id;
-      nombre: string;
-      rol: RolUsuario;
-      sucursalId: Id;
-      sucursales: Sucursal[];
-      accessToken: string;
-      expira: string;
-    }
-  | {
-      tipo: 'medico';
-      medicoId: Id;
-      nombre: string;
-      accessToken: string;
-      expira: string;
-    };
+type SesionLab = {
+  tipo: 'lab';
+  usuarioId: Id;
+  nombre: string;
+  rol: RolUsuario;
+  sucursalId: Id;
+  sucursales: Sucursal[];
+  accessToken: string;
+  expira: string;
+};
+
+export type Sesion = SesionLab | SesionMedico;
 
 export type ResultadoAcceso =
   | { ok: true; sucursales: Sucursal[] }
@@ -46,21 +43,16 @@ const STORAGE_KEY = 'medilink.sesion';
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly http = inject(HttpClient);
-  private readonly _sesion = signal<Sesion | null>(leer());
+  private readonly medicoApi = inject(MedicoApiService);
+  private readonly medicoSession = inject(MedicoSessionService);
+  private readonly _sesion = signal<SesionLab | null>(leer());
   private pendiente: TokenDto | null = null;
 
-  readonly sesion = this._sesion.asReadonly();
+  readonly sesion = computed<Sesion | null>(() => this.medicoSession.sesion() ?? this._sesion());
   readonly accessToken = computed(() => this._sesion()?.accessToken ?? null);
 
-  readonly lab = computed(() => {
-    const s = this._sesion();
-    return s?.tipo === 'lab' ? s : null;
-  });
-
-  readonly medico = computed(() => {
-    const s = this._sesion();
-    return s?.tipo === 'medico' ? s : null;
-  });
+  readonly lab = computed(() => this.medicoSession.sesion() ? null : this._sesion());
+  readonly medico = this.medicoSession.sesion;
 
   readonly esAdmin = computed(() => this.lab()?.rol === 'admin');
 
@@ -87,6 +79,7 @@ export class SessionService {
         return { ok: false, mensaje: 'Tu cuenta no tiene sucursales asignadas.' };
       }
 
+      if (this.medicoSession.sesion()) this.cerrarSesion();
       this.pendiente = res;
       if (sucursales.length === 1) {
         this.elegirSucursal(sucursales[0]!.id);
@@ -121,30 +114,21 @@ export class SessionService {
 
   async accederMedico(usuario: string, contrasena: string): Promise<ResultadoAcceso> {
     try {
-      const res = await firstValueFrom(
-        this.http.post<TokenDto>(`${environment.apiUrl}/auth/login`, {
-          usuario: usuario.trim(),
-          contrasena,
-          tipo: 'medico',
-        }),
-      );
-
-      this.guardar({
-        tipo: 'medico',
-        medicoId: res.sesion.id,
-        nombre: res.sesion.nombre,
-        accessToken: res.accessToken,
-        expira: res.expira,
-      });
+      const response = await firstValueFrom(this.medicoApi.login(usuario, contrasena));
+      this.medicoSession.iniciar(response);
+      this.limpiarSesionLocal();
       return { ok: true, sucursales: [] };
-    } catch (err) {
-      return { ok: false, mensaje: extraerMensajeError(err) };
+    } catch (error) {
+      return { ok: false, mensaje: mensajeApi(error, 'No se pudo iniciar la sesión médica.') };
     }
   }
 
   cerrarSesion(): void {
-    const token = this.accessToken();
-    if (token) {
+    const medicoToken = this.medicoSession.token();
+    if (medicoToken) {
+      this.medicoSession.limpiar();
+      void firstValueFrom(this.medicoApi.logout(medicoToken)).catch(() => {});
+    } else if (this.accessToken()) {
       void firstValueFrom(this.http.post(`${environment.apiUrl}/auth/logout`, {})).catch(() => {});
     }
     this.limpiarSesionLocal();
@@ -153,23 +137,26 @@ export class SessionService {
   limpiarSesionLocal(): void {
     this.pendiente = null;
     this._sesion.set(null);
-    sessionStorage.removeItem(STORAGE_KEY);
+    borrarSesionGuardada();
   }
 
-  private guardar(s: Sesion): void {
+  private guardar(s: SesionLab): void {
     this._sesion.set(s);
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s));
   }
 }
 
-function leer(): Sesion | null {
+function leer(): SesionLab | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Sesion;
-    if (!parsed?.accessToken) return null;
+    const parsed = JSON.parse(raw) as SesionLab;
+    if (parsed?.tipo !== 'lab' || !parsed.accessToken) {
+      borrarSesionGuardada();
+      return null;
+    }
     if (parsed.expira && new Date(parsed.expira) <= new Date()) {
-      sessionStorage.removeItem(STORAGE_KEY);
+      borrarSesionGuardada();
       return null;
     }
     return parsed;
@@ -187,4 +174,12 @@ function extraerMensajeError(err: unknown): string {
     if (err.status === 401) return 'Usuario o contraseña incorrectos.';
   }
   return 'No se pudo iniciar sesión. Intenta de nuevo.';
+}
+
+function borrarSesionGuardada(): void {
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* El navegador puede bloquear el almacenamiento. */
+  }
 }

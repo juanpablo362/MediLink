@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanMatchFn, Router } from '@angular/router';
 
 import { SessionService } from './session.service';
+import { MedicoSessionService } from './medico-session.service';
 
 export const requireLab: CanMatchFn = () => {
   const session = inject(SessionService);
@@ -15,5 +16,8 @@ export const requireAdmin: CanMatchFn = () => {
 
 export const requireMedico: CanMatchFn = () => {
   const session = inject(SessionService);
-  return session.medico() ? true : inject(Router).createUrlTree(['/acceso'], { queryParams: { perfil: 'medico' } });
+  const medico = inject(MedicoSessionService);
+  if (session.medico() && medico.vigente()) return true;
+  medico.limpiar();
+  return inject(Router).createUrlTree(['/acceso'], { queryParams: { perfil: 'medico' } });
 };

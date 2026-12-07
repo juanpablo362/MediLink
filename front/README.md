@@ -2,7 +2,7 @@
 
 MediLink es una plataforma web para laboratorios clínicos y centros de diagnóstico. Centraliza pacientes, órdenes de estudio y resultados en PDF o DICOM, y permite compartirlos con médicos y pacientes mediante enlaces seguros.
 
-Este directorio contiene el frontend y todavía utiliza datos ficticios en memoria, que vuelven a su estado inicial al recargar. El backend .NET 10 está en [../back](../back/README.md); su conexión con estas pantallas es un paso posterior.
+El portal médico está conectado al [backend .NET 10](../back/README.md): valida contraseñas, consulta sus órdenes y descarga los archivos originales. El acceso al laboratorio también valida credenciales en el servidor. Algunas pantallas conservan datos de demostración en memoria.
 
 ## Portales
 
@@ -21,7 +21,7 @@ Este directorio contiene el frontend y todavía utiliza datos ficticios en memor
 
 ### Médico
 
-Lista de las órdenes que solicitó, con búsqueda, filtro por fechas y por estado. Desde ahí descarga los resultados o abre el visor de imágenes.
+Lista paginada de las órdenes que solicitó, con búsqueda por paciente, folio o estudio y filtros por fechas y estado. Los datos se consultan en el servidor. Permite ver PDF en el navegador mediante PDF.js, navegar sus páginas y descargar todos los adjuntos PDF/DICOM de cada estudio. Los DICOM se entregan como archivos originales para abrirlos en un visor externo; el portal médico no utiliza las imágenes simuladas del visor de demostración.
 
 ### Paciente
 
@@ -59,12 +59,26 @@ npm start
 
 Abre `http://localhost:4200/`. La aplicación se recarga sola al guardar cambios.
 
+En Windows también puedes ejecutar `./front/start-local.ps1` desde la raíz del repositorio. Selecciona un Node compatible entre los que ya están disponibles en `PATH`, sin modificar la instalación global. Usa `-Check` para comprobar la versión seleccionada o `-Port 4201` para otro puerto. CI utiliza Node 24.
+
+Para el portal médico, ejecuta también la API en otra terminal, siguiendo la configuración de [back/README.md](../back/README.md):
+
+```powershell
+dotnet run --project back/src/MediLink.Api
+```
+
+El comando anterior se ejecuta desde la raíz del repositorio y utiliza `http://localhost:5080`. `npm start` utiliza `proxy.conf.json` para redirigir `/api/**` al backend. Abre `http://localhost:4200/acceso?perfil=medico` y entra con una cuenta médica creada en la API y su contraseña real. Las cuentas simuladas `emarquez` y `rsaldana` no habilitan este portal.
+
+El token de acceso médico se conserva en `sessionStorage`, vence según el servidor y se elimina al salir o ante un 401 autenticado. Cerrar sesión también solicita la revocación en la API. Una respuesta 403 muestra un problema de permisos y conserva la sesión. Si la API no está disponible, la pantalla ofrece reintentar; no sustituye las órdenes por datos simulados.
+
+La compilación de producción toma la URL de la API de `src/environments/environment.ts`. La configuración de desarrollo usa la ruta relativa `/api/v1` con el proxy local.
+
 ### Licencia de PrimeNG
 
-PrimeNG 22 requiere una licencia de PrimeUI. Sin ella, la aplicación funciona pero muestra el aviso "Invalid PrimeUI License". Hay una licencia Community gratuita para estudiantes y proyectos sin fines de lucro. Pon la clave en `src/environments/environment.ts`:
+PrimeNG 22 requiere una licencia de PrimeUI. Sin ella, la aplicación funciona pero muestra el aviso "Invalid PrimeUI License". Hay una licencia Community gratuita para estudiantes y proyectos sin fines de lucro. Pon la clave en `src/environments/environment.shared.ts`:
 
 ```ts
-export const environment = {
+export const sharedEnvironment = {
   primeNgLicense: 'TU-CLAVE',
   mockLatencyMs: 350,
 };
@@ -72,19 +86,7 @@ export const environment = {
 
 ## Cuentas de prueba
 
-Cualquier contraseña es válida.
-
-| Perfil | Usuario | Notas |
-|---|---|---|
-| Laboratorio | `mochoa` | Administradora con dos sucursales: elige sucursal al entrar |
-| Laboratorio | `trivera` | Personal de una sola sucursal |
-| Médico | `emarquez`, `rsaldana` | Elige "Médico" en la pantalla de acceso |
-
-Enlaces de paciente:
-
-- `http://localhost:4200/r/demo-andrea`: resultados disponibles.
-- `http://localhost:4200/r/demo-roberto`: otro paciente con resultados.
-- `http://localhost:4200/r/demo-vencido`: enlace vencido.
+Usa una cuenta creada en la API y elige el perfil correspondiente en la pantalla de acceso. Para consultar resultados mediante un enlace, usa el que te haya enviado el laboratorio.
 
 ## Scripts
 
@@ -143,6 +145,6 @@ Antes de dar un cambio por terminado:
 
 ## Pendiente
 
-- Conectar las pantallas y la sesión al backend de `../back`.
+- Conectar los portales de laboratorio y paciente al backend de `../back`.
 - Módulo PWA para registrar órdenes sin conexión y sincronizarlas después.
-- Visor DICOM real (el actual dibuja cortes de ejemplo).
+- Visor DICOM clínico real. En el portal médico se descargan los archivos originales; los otros portales mantienen el visor de demostración.

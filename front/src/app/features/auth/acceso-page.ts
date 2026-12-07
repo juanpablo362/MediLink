@@ -15,7 +15,16 @@ type Perfil = 'lab' | 'medico';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ReactiveFormsModule, ButtonModule, InputTextModule, PasswordModule, SelectButtonModule, MessageModule, Logo],
+  imports: [
+    FormsModule,
+    ReactiveFormsModule,
+    ButtonModule,
+    InputTextModule,
+    PasswordModule,
+    SelectButtonModule,
+    MessageModule,
+    Logo,
+  ],
   host: { class: 'grid min-h-dvh lg:grid-cols-[1.05fr_1fr]' },
   templateUrl: './acceso-page.html',
 })
@@ -50,8 +59,11 @@ export default class AccesoPage implements OnInit {
   });
 
   protected cambiarPerfil(v: Perfil): void {
+    if (this.cargando()) return;
     this.perfil.set(v);
     this.error.set(null);
+    this.form.reset();
+    this.enviado.set(false);
   }
 
   ngOnInit(): void {
@@ -67,12 +79,13 @@ export default class AccesoPage implements OnInit {
 
   protected async entrar(): Promise<void> {
     this.enviado.set(true);
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.cargando()) return;
     this.cargando.set(true);
     this.error.set(null);
     const { usuario, contrasena } = this.form.getRawValue();
+    const perfil = this.perfil();
     const r =
-      this.perfil() === 'lab'
+      perfil === 'lab'
         ? await this.session.accederLaboratorio(usuario, contrasena)
         : await this.session.accederMedico(usuario, contrasena);
     this.cargando.set(false);
@@ -80,7 +93,7 @@ export default class AccesoPage implements OnInit {
       this.error.set(r.mensaje);
       return;
     }
-    if (this.perfil() === 'medico') {
+    if (perfil === 'medico') {
       void this.router.navigateByUrl('/medico');
     } else if (r.sucursales.length > 1) {
       this.sucursales.set(r.sucursales);

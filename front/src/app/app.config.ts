@@ -7,7 +7,12 @@ import {
   LOCALE_ID,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withViewTransitions } from '@angular/router';
+import {
+  provideRouter,
+  withComponentInputBinding,
+  withInMemoryScrolling,
+  withViewTransitions,
+} from '@angular/router';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 
@@ -15,6 +20,7 @@ import { environment } from '@env/environment';
 import { authInterceptor } from '@core/auth/auth.interceptor';
 import { PRIMENG_ES } from '@core/i18n/primeng-es';
 import { MediLinkPreset } from '@core/theme/medilink-preset';
+import { apiAuthInterceptor } from '@core/auth/api-auth.interceptor';
 import { routes } from './app.routes';
 
 registerLocaleData(localeEsMx, 'es-MX');
@@ -22,7 +28,7 @@ registerLocaleData(localeEsMx, 'es-MX');
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([apiAuthInterceptor, authInterceptor])),
     provideRouter(
       routes,
       withComponentInputBinding(),

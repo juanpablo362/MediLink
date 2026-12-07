@@ -30,6 +30,10 @@ export default class OrdenDetallePage {
   private readonly toast = inject(MessageService);
   private readonly confirm = inject(ConfirmationService);
 
+  private readonly infoEntrada = this.router.currentNavigation()?.extras.info as { ordenRegistrada?: string } | undefined;
+  protected readonly avisoCerrado = signal(false);
+  protected readonly mostrarAviso = computed(() => !this.avisoCerrado() && this.infoEntrada?.ordenRegistrada === this.id());
+
   protected readonly orden = computed(() => this.vista.porId().get(this.id()));
   protected readonly completa = computed(() => {
     const o = this.orden();

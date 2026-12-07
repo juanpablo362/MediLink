@@ -27,13 +27,6 @@ interface Page<T> {
   total: number;
 }
 
-interface ResultadosApiDto {
-  estado: string;
-  pacienteNombre: string;
-  expira: string;
-  ordenes: unknown[];
-}
-
 type ConId = { id: Id };
 
 @Injectable({ providedIn: 'root' })
@@ -312,25 +305,6 @@ export class MockApiService {
       return enlace;
     } catch (err) {
       throw new Error(extraerErrorApi(err, 'No se pudo generar el enlace seguro.'));
-    }
-  }
-
-  async resolverEnlace(token: string): Promise<{ estado: 'ok' | 'vencido' | 'invalido'; enlace?: EnlaceSeguro }> {
-    try {
-      const res = await firstValueFrom(this.http.get<ResultadosApiDto>(`${this.base}/resultados/${token}`));
-      const enlace: EnlaceSeguro = {
-        token,
-        pacienteId: '',
-        creado: new Date().toISOString(),
-        expira: res.expira,
-      };
-      this._enlacesVigentes.update((prev) => ({ ...prev, [token]: enlace }));
-      return { estado: 'ok', enlace };
-    } catch (err) {
-      if (err instanceof HttpErrorResponse && err.status === 410) {
-        return { estado: 'vencido' };
-      }
-      return { estado: 'invalido' };
     }
   }
 

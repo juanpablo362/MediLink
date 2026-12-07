@@ -15,7 +15,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { MockApiService } from '@core/api/mock-api.service';
 import { SessionService } from '@core/auth/session.service';
 import { Estudio, FormaEntrega, Paciente } from '@core/models';
-import { coincide, edad, folio, nombreCompleto } from '@core/util/format';
+import { coincide, edad, nombreCompleto } from '@core/util/format';
 import { PageHeader } from '@shared/ui/page-header';
 import { SearchField } from '@shared/ui/search-field';
 import { PacienteFormDialog } from '../catalogos/paciente-form-dialog';
@@ -177,23 +177,29 @@ export default class NuevaOrdenPage {
   }
 
   protected async crear(): Promise<void> {
-    if (!this.puedeCrear()) return;
+    if (this.creando() || !this.puedeCrear()) return;
     this.creando.set(true);
     const modo = this.modoMedico();
-    const orden = await this.api.crearOrden(
-      {
-        pacienteId: this.pacienteId()!,
-        medicoId: modo === 'catalogo' ? this.medicoId() : null,
-        medicoExterno: modo === 'externo' ? this.medicoExterno().trim() : null,
-        estudioIds: [...this.seleccion()],
-        fechaEntrega: this.fechaEntrega().toISOString(),
-        entrega: this.entrega(),
-        notas: this.notas().trim(),
-      },
-      this.session.lab()!.sucursalId,
-    );
-    this.creando.set(false);
-    this.toast.add({ severity: 'success', summary: 'Orden registrada', detail: `Folio ${folio(orden.folio)}` });
-    void this.router.navigate(['/lab/ordenes', orden.id]);
+    let orden;
+    try {
+      orden = await this.api.crearOrden(
+        {
+          pacienteId: this.pacienteId()!,
+          medicoId: modo === 'catalogo' ? this.medicoId() : null,
+          medicoExterno: modo === 'externo' ? this.medicoExterno().trim() : null,
+          estudioIds: [...this.seleccion()],
+          fechaEntrega: this.fechaEntrega().toISOString(),
+          entrega: this.entrega(),
+          notas: this.notas().trim(),
+        },
+        this.session.lab()!.sucursalId,
+      );
+    } catch (error) {
+      this.toast.add({ severity: 'error', summary: 'No se pudo registrar la orden', detail: (error as Error).message });
+      return;
+    } finally {
+      this.creando.set(false);
+    }
+    void this.router.navigate(['/lab/ordenes', orden.id], { info: { ordenRegistrada: orden.id } });
   }
 }

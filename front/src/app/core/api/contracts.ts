@@ -41,3 +41,23 @@ export interface SolicitudDescarga {
   estudioId: string;
   archivo: Adjunto;
 }
+
+export interface OrdenCompartida {
+  id: string;
+  folio: number;
+  fechaEntrega: string;
+  estado: EstadoOrden;
+  estudios: {
+    estudioId: string;
+    clave: string;
+    nombre: string;
+    dicom: boolean;
+    adjuntos: Adjunto[];
+  }[];
+}
+
+export interface ResultadosCompartidos {
+  pacienteNombre: string;
+  expira: string;
+  ordenes: OrdenCompartida[];
+}

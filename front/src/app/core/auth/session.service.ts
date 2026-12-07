@@ -112,18 +112,6 @@ export class SessionService {
     this.guardar({ ...actual, sucursalId });
   }
 
-  actualizarSucursal(sucursal: Sucursal): void {
-    const actual = this.lab();
-    if (!actual) return;
-    const sucursales = actual.sucursales.filter(s => s.id !== sucursal.id);
-    if (sucursal.usuarioIds.includes(actual.usuarioId)) {
-      sucursales.push({ ...sucursal, usuarioIds: [actual.usuarioId] });
-    }
-    const seleccionada = sucursales.find(s => s.id === actual.sucursalId) ?? sucursales[0];
-    if (seleccionada) this.guardar({ ...actual, sucursales, sucursalId: seleccionada.id });
-    else this.limpiarSesionLocal();
-  }
-
   async accederMedico(usuario: string, contrasena: string): Promise<ResultadoAcceso> {
     try {
       const response = await firstValueFrom(this.medicoApi.login(usuario, contrasena));

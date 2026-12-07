@@ -1,13 +1,7 @@
 <ml-page-header eyebrow="Administración" title="Usuarios" subtitle="Personal del laboratorio con acceso al sistema.">
-  <p-button label="Nuevo usuario" icon="pi pi-user-plus" [disabled]="!datos.hasValue()" (onClick)="abrir(null)" />
+  <p-button label="Nuevo usuario" icon="pi pi-user-plus" (onClick)="abrir(null)" />
 </ml-page-header>
 
-@if (datos.isLoading()) {
-  <p role="status">Cargando…</p>
-} @else if (datos.error()) {
-  <p role="alert">No se pudieron cargar los datos.</p>
-  <p-button label="Reintentar" (onClick)="datos.reload()" />
-} @else {
 <ml-search-field class="mt-4 max-w-md sm:mt-6" placeholder="Nombre, usuario o correo" label="Buscar usuarios" [(value)]="consulta" />
 
 <ul class="surface-card mt-4 divide-y divide-bone-100" role="list">
@@ -41,16 +35,12 @@
       </div>
       <p-button class="shrink-0" icon="pi pi-pencil" [text]="true" [rounded]="true" severity="secondary" [ariaLabel]="'Editar ' + u.nombre" (onClick)="abrir(u)" />
     </li>
-  } @empty {
-    <li class="p-4 text-sm">No se encontraron usuarios.</li>
   }
 </ul>
 
 <p-dialog
   [(visible)]="dialogo"
   [modal]="true"
-  [closable]="!guardando()"
-  [closeOnEscape]="!guardando()"
   [draggable]="false"
   [header]="editando() ? 'Editar usuario' : 'Nuevo usuario'"
   [style]="{ width: '34rem' }"
@@ -59,12 +49,12 @@
   <form id="form-usuario" class="grid gap-4 sm:grid-cols-2" [formGroup]="form" (ngSubmit)="guardar()" novalidate>
     <div class="sm:col-span-2">
       <label class="field-label" for="u-nombre">Nombre completo</label>
-      <input pInputText id="u-nombre" maxlength="160" formControlName="nombre" class="w-full" />
+      <input pInputText id="u-nombre" formControlName="nombre" class="w-full" />
       <ml-field-error [control]="form.controls.nombre" [submitted]="enviado()" />
     </div>
     <div>
       <label class="field-label" for="u-usuario">Usuario</label>
-      <input pInputText id="u-usuario" maxlength="80" formControlName="usuario" class="w-full" autocomplete="off" />
+      <input pInputText id="u-usuario" formControlName="usuario" class="w-full" autocomplete="off" />
       <ml-field-error [control]="form.controls.usuario" [submitted]="enviado()" />
     </div>
     <div>
@@ -80,8 +70,6 @@
     <div>
       <label class="field-label" for="u-pass">{{ editando() ? 'Nueva contraseña' : 'Contraseña temporal' }}</label>
       <p-password class="ml-fluid" inputId="u-pass" formControlName="contrasena" [toggleMask]="true" inputStyleClass="w-full" autocomplete="new-password" appendTo="body" />
-      <p class="field-hint">De 12 a 128 caracteres. Al editar, déjala vacía para conservar la contraseña.</p>
-      <ml-field-error [control]="form.controls.contrasena" [submitted]="enviado()" />
     </div>
     <div class="flex items-center gap-3 self-end pb-2">
       <p-toggleswitch inputId="u-activo" formControlName="activo" />
@@ -90,9 +78,8 @@
   </form>
   <ng-template #footer>
     <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <p-button class="w-full sm:w-auto" label="Cancelar" [disabled]="guardando()" severity="secondary" [text]="true" (onClick)="dialogo.set(false)" />
+      <p-button class="w-full sm:w-auto" label="Cancelar" severity="secondary" [text]="true" (onClick)="dialogo.set(false)" />
       <p-button class="w-full sm:w-auto" type="submit" form="form-usuario" label="Guardar" [loading]="guardando()" />
     </div>
   </ng-template>
 </p-dialog>
-}

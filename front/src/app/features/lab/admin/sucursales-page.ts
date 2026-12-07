@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, resource, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -7,7 +7,6 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MultiSelectModule } from 'primeng/multiselect';
 
 import { MockApiService } from '@core/api/mock-api.service';
-import { SessionService } from '@core/auth/session.service';
 import { Id, Sucursal } from '@core/models';
 import { iniciales } from '@core/util/format';
 import { FieldError } from '@shared/ui/field-error';
@@ -29,24 +28,18 @@ export default class SucursalesPage {
   protected readonly guardando = signal(false);
   protected readonly ini = iniciales;
 
-  private readonly session = inject(SessionService);
-  protected readonly datos = resource({ loader: async () => {
-    const [sucursales, usuarios, totales] = await Promise.all([
-      this.api.listarSucursales(), this.api.listarUsuarios(), this.api.totalesSucursales(),
-    ]);
-    return { sucursales, usuarios, totales };
-  } });
-
   protected readonly sucursales = computed(() => {
-    const datos = this.datos.value();
-    if (!datos) return [];
-    const porSucursal = new Map(datos.totales.map(t => [t.sucursalId, t]));
-    return datos.sucursales.map(s => ({
-      ...s,
-      personal: datos.usuarios.filter(u => s.usuarioIds.includes(u.id)),
-      abiertas: porSucursal.get(s.id)?.abiertas ?? 0,
-      cerradas: porSucursal.get(s.id)?.cerradas ?? 0,
-    }));
+    const usuarios = this.api.usuarios();
+    const ordenes = this.api.ordenes();
+    return this.api.sucursales().map((s) => {
+      const propias = ordenes.filter((o) => o.sucursalId === s.id);
+      return {
+        ...s,
+        personal: usuarios.filter((u) => s.usuarioIds.includes(u.id)),
+        abiertas: propias.filter((o) => o.estado === 'abierta').length,
+        cerradas: propias.filter((o) => o.estado === 'cerrada').length,
+      };
+    });
   });
 
   protected readonly form = this.fb.nonNullable.group({
@@ -65,18 +58,11 @@ export default class SucursalesPage {
 
   protected async guardar(): Promise<void> {
     this.enviado.set(true);
-    if (this.guardando() || this.form.invalid) return;
+    if (this.form.invalid) return;
     this.guardando.set(true);
-    try {
-      const s = await this.api.guardarSucursal({ ...this.form.getRawValue(), id: this.editando()?.id });
-      this.session.actualizarSucursal(s);
-      this.dialogo.set(false);
-      this.datos.reload();
-      this.toast.add({ severity: 'success', summary: 'Sucursal guardada', detail: s.nombre });
-    } catch (error) {
-      this.toast.add({ severity: 'error', summary: 'No se pudo guardar la sucursal', detail: (error as Error).message });
-    } finally {
-      this.guardando.set(false);
-    }
+    const s = await this.api.guardarSucursal({ ...this.form.getRawValue(), id: this.editando()?.id });
+    this.guardando.set(false);
+    this.dialogo.set(false);
+    this.toast.add({ severity: 'success', summary: 'Sucursal guardada', detail: s.nombre });
   }
 }

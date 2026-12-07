@@ -46,6 +46,7 @@ export class MockApiService {
   private readonly _pacientes = signal<Paciente[]>([]);
   private readonly _medicos = signal<Medico[]>([]);
   private readonly _estudios = signal<Estudio[]>([]);
+  private readonly _usuarios = signal<Usuario[]>([]);
   private readonly _sucursales = signal<Sucursal[]>([]);
   private readonly _institucion = signal<Institucion>({
     nombre: '',
@@ -63,6 +64,7 @@ export class MockApiService {
   readonly pacientes = this._pacientes.asReadonly();
   readonly medicos = this._medicos.asReadonly();
   readonly estudios = this._estudios.asReadonly();
+  readonly usuarios = this._usuarios.asReadonly();
   readonly sucursales = this._sucursales.asReadonly();
   readonly institucion = this._institucion.asReadonly();
   readonly actividad = this._actividad.asReadonly();
@@ -82,14 +84,14 @@ export class MockApiService {
       }
       if (s.tipo === 'lab') {
         this._sucursales.set(s.sucursales);
-        void this.cargarLaboratorio(s.sucursalId);
+        void this.cargarLaboratorio(s.sucursalId, s.rol === 'admin');
       } else {
         void this.cargarMedico();
       }
     });
   }
 
-  async cargarLaboratorio(sucursalId: Id): Promise<void> {
+  async cargarLaboratorio(sucursalId: Id, esAdmin = false): Promise<void> {
     await Promise.all([
       this.refrescarOrdenes(sucursalId),
       this.refrescarActividad(sucursalId),
@@ -97,6 +99,7 @@ export class MockApiService {
       this.refrescarMedicos(),
       this.refrescarEstudios(),
       this.refrescarInstitucion(),
+      ...(esAdmin ? [this.refrescarUsuarios(), this.refrescarSucursales()] : []),
     ]);
   }
 
@@ -139,37 +142,20 @@ export class MockApiService {
   }
 
   async refrescarInstitucion(): Promise<void> {
-    const inst = await this.obtenerInstitucion().catch(() => null);
+    const inst = await firstValueFrom(this.http.get<Institucion>(`${this.base}/institucion`)).catch(() => null);
     if (inst) this._institucion.set(inst);
   }
 
-  obtenerInstitucion(): Promise<Institucion> {
-    return firstValueFrom(this.http.get<Institucion>(`${this.base}/institucion`));
+  async refrescarUsuarios(): Promise<void> {
+    const params = new HttpParams().set('page', 1).set('pageSize', 100);
+    const page = await firstValueFrom(this.http.get<Page<Usuario>>(`${this.base}/usuarios`, { params })).catch(() => null);
+    if (page) this._usuarios.set(page.items);
   }
 
-  listarUsuarios(): Promise<Usuario[]> {
-    return this.listarPaginas<Usuario>('usuarios');
-  }
-
-  listarSucursales(): Promise<Sucursal[]> {
-    return this.listarPaginas<Sucursal>('sucursales');
-  }
-
-  totalesSucursales(): Promise<{ sucursalId: Id; abiertas: number; cerradas: number }[]> {
-    return firstValueFrom(this.http.get<{ sucursalId: Id; abiertas: number; cerradas: number }[]>(
-      `${this.base}/sucursales/totales`,
-    ));
-  }
-
-  private async listarPaginas<T>(ruta: string): Promise<T[]> {
-    const items: T[] = [];
-    for (let page = 1; ; page++) {
-      const respuesta = await firstValueFrom(this.http.get<Page<T>>(`${this.base}/${ruta}`, {
-        params: { page, pageSize: 100 },
-      }));
-      items.push(...respuesta.items);
-      if (!respuesta.items.length || items.length >= respuesta.total) return items;
-    }
+  async refrescarSucursales(): Promise<void> {
+    const params = new HttpParams().set('page', 1).set('pageSize', 100);
+    const page = await firstValueFrom(this.http.get<Page<Sucursal>>(`${this.base}/sucursales`, { params })).catch(() => null);
+    if (page) this._sucursales.set(page.items);
   }
 
   // ---------- Órdenes ----------
@@ -415,12 +401,13 @@ export class MockApiService {
       usuario: u.usuario,
       rol: u.rol,
       activo: u.activo,
-      contrasena: u.contrasena || null,
+      contrasena: u.contrasena?.trim() || null,
     };
     try {
       const guardado = u.id
         ? await firstValueFrom(this.http.put<Usuario>(`${this.base}/usuarios/${u.id}`, payload))
         : await firstValueFrom(this.http.post<Usuario>(`${this.base}/usuarios`, payload));
+      this.upsert(this._usuarios, guardado);
       return guardado;
     } catch (err) {
       throw new Error(extraerErrorApi(err, 'No se pudo guardar el usuario.'));
@@ -445,11 +432,10 @@ export class MockApiService {
     }
   }
 
-  async guardarInstitucion(datos: Institucion): Promise<Institucion> {
+  async guardarInstitucion(datos: Institucion): Promise<void> {
     try {
       const actualizada = await firstValueFrom(this.http.put<Institucion>(`${this.base}/institucion`, datos));
       this._institucion.set(actualizada);
-      return actualizada;
     } catch (err) {
       throw new Error(extraerErrorApi(err, 'No se pudo actualizar la institución.'));
     }
@@ -479,7 +465,7 @@ export function tipoDeArchivo(nombre: string): TipoArchivo {
 function extraerErrorApi(err: unknown, fallback: string): string {
   if (err instanceof HttpErrorResponse) {
     if (err.status === 403) return 'No tienes permisos para realizar esta acción.';
-    if (err.status === 409) return err.error?.detail || err.error?.title || 'Conflicto con el estado actual o registro duplicado.';
+    if (err.status === 409) return err.error?.detail || 'Conflicto con el estado actual o registro duplicado.';
     if (err.status === 413) return 'El archivo supera el límite permitido de 500 MB.';
     if (err.error?.detail) return err.error.detail;
     if (err.error?.errors) {

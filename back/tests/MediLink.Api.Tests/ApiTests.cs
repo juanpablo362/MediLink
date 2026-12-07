@@ -236,12 +236,7 @@ public sealed class ApiTests
         var second = await TestApi.Read<SucursalDto>(await admin.PostAsJsonAsync("/api/v1/sucursales", new { nombre = "Otra sucursal", direccion = "Otra dirección", usuarioIds = new[] { await AdminId(admin) } }));
         var own = await Order(admin, first.Id, patient.Id, study.Id); await Upload(admin, own, study); await Close(admin, own);
         var foreign = await Order(admin, second.Id, patient.Id, study.Id); var foreignFile = await Upload(admin, foreign, study); await Close(admin, foreign);
-        await Order(admin, second.Id, patient.Id, study.Id);
-        var totals = await admin.GetFromJsonAsync<List<TotalesSucursalDto>>("/api/v1/sucursales/totales");
-        Assert.Contains(new TotalesSucursalDto(first.Id, 0, 1), totals!);
-        Assert.Contains(new TotalesSucursalDto(second.Id, 1, 1), totals!);
         using var client = await app.Login("lab1");
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/sucursales/totales")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/ordenes/{foreign.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/v1/ordenes?sucursalId={second.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(DownloadUrl(foreign, study, foreignFile))).StatusCode);

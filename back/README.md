@@ -15,7 +15,7 @@ $env:Bootstrap__Password = Read-Host 'Contraseña inicial del administrador (12�
 dotnet run --project src/MediLink.Api
 ```
 
-API: `http://localhost:5080`. OpenAPI: `http://localhost:5080/openapi/v1.json` (solo Development). Comprobaciones: `/health/live` y `/health/ready`.
+API: `http://localhost:5080`. Swagger UI: `http://localhost:5080/swagger`. OpenAPI: `http://localhost:5080/openapi/v1.json`. Ambas rutas de documentación están disponibles en Development. Comprobaciones: `/health/live` y `/health/ready`.
 
 En el primer arranque se aplican las migraciones, se crea una institución vacía y una sucursal principal con el usuario `admin`. La contraseña se toma de la variable anterior: no hay una contraseña predeterminada. En arranques posteriores no se recrean cuentas ni se sobrescriben datos. Configura la institución desde la API.
 
@@ -26,6 +26,16 @@ $env:Jwt__SigningKey = [Convert]::ToBase64String([System.Security.Cryptography.R
 ```
 
 También puedes usar `dotnet user-secrets` o `src/MediLink.Api/appsettings.Local.json`, excluido de Git. Las variables de entorno tienen prioridad sobre ese archivo. El proyecto incluye [requests.http](requests.http) para probar el flujo.
+
+## Probar la API con Swagger UI
+
+1. Ejecuta la API con `dotnet run --project src/MediLink.Api` y abre `http://localhost:5080/swagger`.
+2. Abre `POST /api/v1/auth/login`, pulsa **Try it out** y escribe tu usuario y contraseña. Usa `tipo: "lab"` para administración/laboratorio o `tipo: "medico"` para el médico.
+3. Pulsa **Execute** y copia el valor `accessToken` de la respuesta.
+4. Pulsa **Authorize**, pega únicamente el token (sin escribir `Bearer`) y confirma. Swagger agregará el encabezado `Authorization: Bearer ...` a las operaciones protegidas.
+5. Prueba los endpoints con **Try it out** y **Execute**. Se aplican los roles y las sucursales de la cuenta autenticada. Al vencer el token, vuelve a iniciar sesión y reemplázalo en **Authorize**.
+
+El login, la salud y los resultados mediante enlace están documentados como públicos. Swagger UI utiliza la especificación OpenAPI generada por ASP.NET Core; la documentación no incluye credenciales reales.
 
 ## Contratos y permisos
 
@@ -65,7 +75,7 @@ Catálogos, sucursales, usuarios y órdenes utilizan `?page=1&pageSize=25&q=text
 { "items": [], "pageNumber": 1, "pageSize": 25, "total": 0 }
 ```
 
-En órdenes de laboratorio se exige `sucursalId`. El médico puede listar sin sucursal. Filtros adicionales: `estado=abierta|cerrada`, `desde` y `hasta` (fecha de registro). `q` busca por folio exacto o nombre de paciente. Cada orden incluye el paciente y el detalle de sus estudios, para que el médico pueda mostrarla sin acceder a catálogos globales. La actividad devuelve las últimas 30 entradas de la sucursal; el panel usa `Institution:TimeZone` (predeterminado `America/Hermosillo`).
+En órdenes de laboratorio se exige `sucursalId`. El médico puede listar sin sucursal. Filtros adicionales: `estado=abierta|cerrada`, `desde` y `hasta` (fecha de registro). `q` busca por folio exacto, nombre de paciente o nombre/clave del estudio. Cada orden incluye el paciente y el detalle de sus estudios, para que el médico pueda mostrarla sin acceder a catálogos globales. La actividad devuelve las últimas 30 entradas de la sucursal; el panel usa `Institution:TimeZone` (predeterminado `America/Hermosillo`).
 
 Los DTO de entrada están en `src/MediLink.Api/Contracts/Requests.cs`. La creación de usuarios y médicos exige `contrasena` de 12–128 caracteres; en actualizaciones se omite para conservarla. `activo` permite desactivar el acceso médico o del laboratorio. Los usuarios recién creados deben asignarse mediante `usuarioIds` de una sucursal antes de iniciar sesión como laboratorio. Los catálogos de pacientes, médicos y estudios son compartidos por una única institución; las órdenes y enlaces se restringen por sucursal. Esta versión no es multiinstitución.
 
@@ -128,7 +138,7 @@ GitHub Actions compila, ejecuta la misma suite contra SQLite y un PostgreSQL 17 
 
 ## Integración del frontend y despliegue
 
-El frontend mantiene sus datos simulados. Para conectarlo hay que sustituir `MockApiService`, autenticar con `/auth/login`, agregar el bearer a las peticiones, consumir `items` de cada página y usar los endpoints de descarga. El token del enlace de paciente se abre en el frontend mediante `/r/{token}`; desde ahí se consulta `/api/v1/resultados/{token}`. CORS permite `http://localhost:4200`; configura `Cors__Origins__0` con el origen final.
+El portal médico de Angular ya consume `/auth/login`, `/auth/logout`, `/ordenes` y las descargas autenticadas. Incluye filtros y paginación del servidor, consulta de PDF y descarga de DICOM original. El servidor de desarrollo de Angular redirige `/api/**` a `http://localhost:5080` mediante `front/proxy.conf.json`. La API también valida el acceso de laboratorio y expone `/api/v1/resultados/{token}` para los enlaces de resultados. CORS permite `http://localhost:4200`; configura `Cors__Origins__0` si se utiliza otro origen sin proxy.
 
 La API registra las preferencias de entrega. Quedan para integración posterior el envío por SMTP/WhatsApp, el visor DICOM real y la sincronización sin conexión. El backend entrega el archivo DICOM original.
 

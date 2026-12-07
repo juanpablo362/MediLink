@@ -1,0 +1,28 @@
+name: Frontend Angular
+
+on:
+  push:
+    branches: [main, develop]
+    paths: ['front/**', '.github/workflows/front.yml']
+  pull_request:
+    paths: ['front/**', '.github/workflows/front.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm test -- --watch=false

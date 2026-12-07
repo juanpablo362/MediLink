@@ -19,7 +19,11 @@ export const routes: Routes = [
     canMatch: [requireLab],
     loadComponent: () => import('./layout/lab-shell'),
     children: [
-      { path: '', title: 'Panel · MediLink', loadComponent: () => import('./features/lab/panel/panel-page') },
+      {
+        path: '',
+        title: 'Panel · MediLink',
+        loadComponent: () => import('./features/lab/panel/panel-page'),
+      },
       {
         path: 'ordenes',
         title: 'Órdenes · MediLink',
@@ -90,8 +94,8 @@ export const routes: Routes = [
       },
       {
         path: 'visor/:ordenId/:estudioId',
-        title: 'Visor de imágenes · MediLink',
-        loadComponent: () => import('./features/visor/visor-page'),
+        title: 'Resultados del estudio · MediLink',
+        loadComponent: () => import('./features/medico/medico-estudio-page'),
       },
     ],
   },
@@ -102,8 +106,8 @@ export const routes: Routes = [
   },
   {
     path: 'r/:token/visor/:ordenId/:estudioId',
-    title: 'Visor de imágenes · MediLink',
-    loadComponent: () => import('./features/visor/visor-page'),
+    redirectTo: 'r/:token',
+    pathMatch: 'full',
   },
   {
     path: '**',

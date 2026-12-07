@@ -3,6 +3,22 @@
 </a>
 
 @if (orden(); as o) {
+  @if (mostrarAviso()) {
+    <div class="mb-5 flex items-center gap-3 rounded-card border-l-4 border-ok-600 bg-ok-50 p-4 text-ok-700 shadow-card sm:gap-4">
+      <span class="grid size-11 shrink-0 place-items-center rounded-full bg-ok-700 text-white" aria-hidden="true">
+        <i class="pi pi-check text-xl"></i>
+      </span>
+      <div role="status" class="min-w-0 flex-1">
+        <p class="text-lg font-bold leading-tight">Orden registrada</p>
+        <p class="mt-1 text-sm">Folio <strong class="folio">{{ fmtFolio(o.folio) }}</strong></p>
+      </div>
+      <button type="button" aria-label="Cerrar aviso de orden registrada"
+        class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white focus-visible:outline-2"
+        (click)="avisoCerrado.set(true)">
+        <i class="pi pi-times" aria-hidden="true"></i>
+      </button>
+    </div>
+  }
   <header class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
     <div>
       <div class="flex flex-wrap items-center gap-3">

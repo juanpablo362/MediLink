@@ -21,6 +21,13 @@ public sealed class SucursalesController(MediLinkDbContext db, CurrentAccess acc
         return query.OrderBy(x => x.Nombre).ThenBy(x => x.Id).Page(page, Map, ct);
     }
 
+    [HttpGet("totales"), Authorize(Roles = "admin")]
+    public async Task<List<TotalesSucursalDto>> Totales(CancellationToken ct) => await db.Ordenes.AsNoTracking()
+        .GroupBy(x => x.SucursalId)
+        .Select(g => new TotalesSucursalDto(g.Key,
+            g.Count(x => x.Estado == "abierta"),
+            g.Count(x => x.Estado == "cerrada"))).ToListAsync(ct);
+
     [HttpGet("{id}")]
     public async Task<ActionResult<SucursalDto>> Get(string id, CancellationToken ct)
     {

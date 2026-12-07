@@ -1,7 +1,13 @@
 <ml-page-header eyebrow="Administración" title="Sucursales" subtitle="Ubicaciones del laboratorio y el personal asignado a cada una.">
-  <p-button label="Nueva sucursal" icon="pi pi-plus" (onClick)="abrir(null)" />
+  <p-button label="Nueva sucursal" icon="pi pi-plus" [disabled]="!datos.hasValue()" (onClick)="abrir(null)" />
 </ml-page-header>
 
+@if (datos.isLoading()) {
+  <p role="status">Cargando…</p>
+} @else if (datos.error()) {
+  <p role="alert">No se pudieron cargar los datos.</p>
+  <p-button label="Reintentar" (onClick)="datos.reload()" />
+} @else {
 <ul class="mt-4 grid grid-cols-1 gap-3 sm:mt-6 sm:gap-4 md:grid-cols-2" role="list">
   @for (s of sucursales(); track s.id) {
     <li class="surface-card flex min-w-0 flex-col overflow-hidden p-4 sm:p-5">
@@ -40,12 +46,16 @@
         </div>
       </dl>
     </li>
+  } @empty {
+    <li class="p-4 text-sm">Sin sucursales registradas.</li>
   }
 </ul>
 
 <p-dialog
   [(visible)]="dialogo"
   [modal]="true"
+  [closable]="!guardando()"
+  [closeOnEscape]="!guardando()"
   [draggable]="false"
   [header]="editando() ? 'Editar sucursal' : 'Nueva sucursal'"
   [style]="{ width: '34rem' }"
@@ -54,24 +64,24 @@
   <form id="form-sucursal" class="grid gap-4" [formGroup]="form" (ngSubmit)="guardar()" novalidate>
     <div>
       <label class="field-label" for="s-nombre">Nombre</label>
-      <input pInputText id="s-nombre" formControlName="nombre" class="w-full" placeholder="Ej. Sur" />
+      <input pInputText id="s-nombre" maxlength="160" formControlName="nombre" class="w-full" placeholder="Ej. Sur" />
       <ml-field-error [control]="form.controls.nombre" [submitted]="enviado()" />
     </div>
     <div>
       <label class="field-label" for="s-dir">Dirección</label>
-      <input pInputText id="s-dir" formControlName="direccion" class="w-full" autocomplete="street-address" />
+      <input pInputText id="s-dir" maxlength="500" formControlName="direccion" class="w-full" autocomplete="street-address" />
       <ml-field-error [control]="form.controls.direccion" [submitted]="enviado()" />
     </div>
     <div>
       <label class="field-label" for="s-tel">Teléfono</label>
-      <input pInputText id="s-tel" formControlName="telefono" class="w-full" inputmode="tel" />
+      <input pInputText id="s-tel" maxlength="30" formControlName="telefono" class="w-full" inputmode="tel" />
     </div>
     <div>
       <label class="field-label" for="s-personal">Personal asignado</label>
       <p-multiselect
         inputId="s-personal"
         formControlName="usuarioIds"
-        [options]="api.usuarios()"
+        [options]="datos.value()?.usuarios ?? []"
         optionLabel="nombre"
         optionValue="id"
         placeholder="Selecciona usuarios"
@@ -83,8 +93,9 @@
   </form>
   <ng-template #footer>
     <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <p-button class="w-full sm:w-auto" label="Cancelar" severity="secondary" [text]="true" (onClick)="dialogo.set(false)" />
+      <p-button class="w-full sm:w-auto" label="Cancelar" [disabled]="guardando()" severity="secondary" [text]="true" (onClick)="dialogo.set(false)" />
       <p-button class="w-full sm:w-auto" type="submit" form="form-sucursal" label="Guardar" [loading]="guardando()" />
     </div>
   </ng-template>
 </p-dialog>
+}

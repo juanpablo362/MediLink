@@ -6,6 +6,7 @@ public sealed record UsuarioDto(string Id, string Nombre, string Correo, string 
 public sealed record MedicoDto(string Id, string Nombre, string Especialidad, string Cedula, string Telefono, string Correo, string Usuario, bool Activo);
 public sealed record PacienteDto(string Id, string Nombre, string Apellidos, DateOnly FechaNacimiento, string Sexo, string Telefono, string Correo);
 public sealed record EstudioDto(string Id, string Clave, string Nombre, string Area, decimal Precio, int DiasEntrega, bool Dicom, string? Indicaciones);
+public sealed record TotalesSucursalDto(string SucursalId, int Abiertas, int Cerradas);
 public sealed record SucursalDto(string Id, string Nombre, string Direccion, string Telefono, IReadOnlyList<string> UsuarioIds);
 public sealed record InstitucionDto(string Nombre, string RazonSocial, string Rfc, string Telefono, string Correo, string Direccion, int VigenciaEnlaceDias);
 public sealed record AdjuntoDto(string Id, string Nombre, string Tipo, long Tamano, DateTime Fecha);

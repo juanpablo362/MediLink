@@ -106,8 +106,8 @@ export const routes: Routes = [
   },
   {
     path: 'r/:token/visor/:ordenId/:estudioId',
-    title: 'Visor de imágenes · MediLink',
-    loadComponent: () => import('./features/visor/visor-page'),
+    redirectTo: 'r/:token',
+    pathMatch: 'full',
   },
   {
     path: '**',

@@ -27,6 +27,8 @@ export class ShareLinkDialog {
   protected readonly enlace = signal<EnlaceSeguro | null>(null);
   protected readonly generando = signal(false);
   protected readonly enviando = signal(false);
+  protected readonly errorEnlace = signal('');
+  protected readonly reintento = signal(0);
   protected readonly copiado = signal(false);
   protected readonly invitacion = signal<{ codigo: string; expira: string } | null>(null);
   protected readonly generandoInvitacion = signal(false);
@@ -36,19 +38,31 @@ export class ShareLinkDialog {
   protected readonly nombre = computed(() => nombreCompleto(this.paciente()));
   protected readonly url = computed(() => {
     const e = this.enlace();
-    return e ? `${location.origin}/r/${e.token}` : 'Generando enlace…';
+    return e ? `${location.origin}/r/${e.token}` : '';
   });
 
   constructor() {
-    effect(() => {
-      if (this.visible() && !this.enlace() && !this.generando()) void this.generar();
+    effect((onCleanup) => {
+      this.reintento();
+      this.enlace.set(null);
+      this.errorEnlace.set('');
+      this.copiado.set(false);
+      if (!this.visible()) return;
+
+      let vigente = true;
+      onCleanup(() => { vigente = false; });
+      this.generando.set(true);
+      void this.api.crearEnlace(this.pacienteId(), this.ordenId())
+        .then(enlace => { if (vigente) this.enlace.set(enlace); })
+        .catch((error: unknown) => {
+          if (vigente) this.errorEnlace.set(error instanceof Error ? error.message : 'No se pudo generar el enlace.');
+        })
+        .finally(() => { if (vigente) this.generando.set(false); });
     });
   }
 
-  private async generar(): Promise<void> {
-    this.generando.set(true);
-    this.enlace.set(await this.api.crearEnlace(this.pacienteId(), this.ordenId()));
-    this.generando.set(false);
+  protected reintentarEnlace(): void {
+    this.reintento.update(n => n + 1);
   }
 
   protected async copiar(): Promise<void> {

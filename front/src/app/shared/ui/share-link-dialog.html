@@ -22,6 +22,7 @@
           id="enlace-url"
           class="folio w-full"
           [value]="url()"
+          [placeholder]="generando() ? 'Generando enlace…' : ''"
           readonly
           [attr.aria-busy]="generando()"
           (focus)="$any($event.target).select()"
@@ -34,6 +35,10 @@
           (onClick)="copiar()"
         />
       </div>
+      @if (errorEnlace()) {
+        <p class="field-error" role="alert">{{ errorEnlace() }}</p>
+        <p-button label="Reintentar" [text]="true" (onClick)="reintentarEnlace()" />
+      }
       @if (enlace(); as e) {
         <p class="field-hint">
           <i class="pi pi-shield mr-1 text-[0.7rem]" aria-hidden="true"></i>Válido hasta el

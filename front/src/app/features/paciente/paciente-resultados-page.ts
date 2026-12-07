@@ -1,14 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { MockApiService } from '@core/api/mock-api.service';
-import { OrdenesVistaService } from '@core/api/ordenes-vista.service';
-import { EnlaceSeguro } from '@core/models';
+import { apiUrl } from '@core/api/api-url';
+import { ResultadosCompartidos } from '@core/api/contracts';
 import { Logo } from '@shared/ui/logo';
 import { ResultadoCard } from '@shared/ui/resultado-card';
-
-type Estado = 'cargando' | 'ok' | 'vencido' | 'invalido';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,30 +17,19 @@ type Estado = 'cargando' | 'ok' | 'vencido' | 'invalido';
 export default class PacienteResultadosPage {
   readonly token = input.required<string>();
 
-  protected readonly api = inject(MockApiService);
-  private readonly vista = inject(OrdenesVistaService);
-
-  protected readonly estado = signal<Estado>('cargando');
-  protected readonly enlace = signal<EnlaceSeguro | null>(null);
-
-  protected readonly paciente = computed(() => {
-    const e = this.enlace();
-    return e ? this.api.pacientesPorId().get(e.pacienteId) : undefined;
+  protected readonly resultados = httpResource<ResultadosCompartidos>(() => {
+    const token = this.token();
+    return /^[A-Za-z0-9_-]{43}$/.test(token) ? apiUrl(`resultados/${token}`) : undefined;
   });
-  protected readonly ordenes = computed(() => {
-    const id = this.enlace()?.pacienteId;
-    return this.vista.todas().filter((o) => o.pacienteId === id);
+  protected readonly contacto = httpResource<{ nombre: string; telefono: string; correo: string }>(
+    () => apiUrl('resultados/contacto'),
+  );
+  protected readonly estado = computed(() => {
+    if (this.resultados.isLoading()) return 'cargando';
+    if (this.resultados.hasValue()) return 'ok';
+    const error = this.resultados.error();
+    if (error instanceof HttpErrorResponse && error.status === 410) return 'vencido';
+    if (!error || (error instanceof HttpErrorResponse && error.status === 404)) return 'invalido';
+    return 'error';
   });
-  protected readonly listas = computed(() => this.ordenes().filter((o) => o.estado === 'cerrada').length);
-
-  constructor() {
-    effect(() => {
-      const token = this.token();
-      this.estado.set('cargando');
-      void this.api.resolverEnlace(token).then((r) => {
-        this.enlace.set(r.enlace ?? null);
-        this.estado.set(r.estado);
-      });
-    });
-  }
 }

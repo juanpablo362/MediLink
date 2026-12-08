@@ -54,7 +54,8 @@ export default class OrdenDetallePage {
   private readonly seleccionPdf = signal<{ ordenId: string; estudioId: string; adjuntoId: string; nombre: string } | null>(null);
   protected readonly pdfActivo = computed(() => {
     const pdf = this.seleccionPdf();
-    return pdf?.ordenId === this.orden()?.id ? pdf : null;
+    const orden = this.orden();
+    return orden?.estado === 'cerrada' && pdf?.ordenId === orden.id ? pdf : null;
   });
   protected readonly pdf = rxResource({
     params: () => this.pdfActivo() ?? undefined,
@@ -65,6 +66,7 @@ export default class OrdenDetallePage {
     if (error instanceof HttpErrorResponse) {
       if (error.status === 401 || error.status === 403) return 'Tu cuenta no tiene acceso a este PDF.';
       if (error.status === 404) return 'El PDF ya no está disponible o no tienes acceso a la orden.';
+      if (error.status === 409) return 'El PDF estará disponible cuando la orden esté lista.';
     }
     return 'No se pudo abrir el PDF. Comprueba la conexión e inténtalo de nuevo.';
   });
@@ -83,6 +85,7 @@ export default class OrdenDetallePage {
   protected readonly sexo = { F: 'Mujer', M: 'Hombre', X: 'Otro' } as const;
 
   protected verPdf(estudioId: string, adjuntoId: string, nombre: string): void {
+    if (this.orden()?.estado !== 'cerrada') return;
     this.seleccionPdf.set({ ordenId: this.id(), estudioId, adjuntoId, nombre });
   }
 

@@ -22,7 +22,7 @@ import { Adjunto } from '@core/models';
 import { ArchivoService } from '@core/util/archivo.service';
 import { folio, nombreCompleto, tamanoLegible } from '@core/util/format';
 import { PageHeader } from '@shared/ui/page-header';
-import { PdfPreview } from './pdf-preview';
+import { PdfPreview } from '@shared/ui/pdf-preview';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

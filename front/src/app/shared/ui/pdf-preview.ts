@@ -55,11 +55,19 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs
     } @else if (cargando() || dibujando()) {
       <p class="p-5 text-sm text-bone-600" role="status">Preparando página del PDF…</p>
     }
-    <div class="bg-bone-100 p-3">
+    <div class="flex items-center justify-center gap-2 border-b border-bone-100 p-2">
+      <p-button icon="pi pi-minus" [text]="true" severity="secondary" ariaLabel="Reducir zoom"
+        [disabled]="cargando() || dibujando() || error() || zoom() <= 75" (onClick)="ampliar(-25)" />
+      <span class="min-w-18 text-center text-sm" aria-live="polite">{{ zoom() }} % del ancho</span>
+      <p-button icon="pi pi-plus" [text]="true" severity="secondary" ariaLabel="Aumentar zoom"
+        [disabled]="cargando() || dibujando() || error() || zoom() >= 200" (onClick)="ampliar(25)" />
+    </div>
+    <div class="max-h-[60dvh] overflow-auto bg-bone-100 p-3" tabindex="0" role="region" aria-label="Imagen de la página PDF">
       <div #surface class="min-w-0">
         <canvas
           #canvas
-          class="h-auto w-full bg-white"
+          class="h-auto max-w-none bg-white"
+          [style.width.%]="zoom()"
           [class.invisible]="cargando() || dibujando() || error()"
           role="img"
           [attr.aria-label]="'Página ' + pagina() + ' de ' + total() + ' del resultado PDF'"
@@ -78,6 +86,7 @@ export class PdfPreview implements AfterViewInit, OnChanges, OnDestroy {
   protected readonly error = signal(false);
   protected readonly pagina = signal(1);
   protected readonly total = signal(0);
+  protected readonly zoom = signal(100);
   private pdf: PDFDocumentProxy | undefined;
   private carga: PDFDocumentLoadingTask | undefined;
   private render: RenderTask | undefined;
@@ -114,6 +123,12 @@ export class PdfPreview implements AfterViewInit, OnChanges, OnDestroy {
     if (page >= 1 && page <= this.total()) void this.dibujar(page);
   }
 
+  protected ampliar(delta: number): void {
+    if (this.cargando() || this.dibujando() || this.error()) return;
+    this.zoom.update((zoom) => Math.max(75, Math.min(200, zoom + delta)));
+    void this.dibujar(this.pagina());
+  }
+
   private async cargar(): Promise<void> {
     const generation = ++this.generacion;
     this.render?.cancel();
@@ -125,6 +140,7 @@ export class PdfPreview implements AfterViewInit, OnChanges, OnDestroy {
     this.error.set(false);
     this.total.set(0);
     this.pagina.set(1);
+    this.zoom.set(100);
     try {
       await anterior?.destroy();
       const pdfjs = await import('pdfjs-dist');
@@ -168,8 +184,9 @@ export class PdfPreview implements AfterViewInit, OnChanges, OnDestroy {
       if (this.destruido || generation !== this.generacion) return;
       this.ancho = this.surface.nativeElement.clientWidth;
       const natural = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: Math.max(0.1, this.ancho / natural.width) });
-      const dpi = Math.min(this.document.defaultView?.devicePixelRatio ?? 1, 2);
+      const viewport = page.getViewport({ scale: Math.max(0.1, this.ancho * this.zoom() / 100 / natural.width) });
+      const dpi = Math.min(this.document.defaultView?.devicePixelRatio ?? 1, 2,
+        4096 / viewport.width, 4096 / viewport.height);
       const canvas = this.canvas.nativeElement;
       canvas.width = Math.ceil(viewport.width * dpi);
       canvas.height = Math.ceil(viewport.height * dpi);

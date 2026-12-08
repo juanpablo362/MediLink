@@ -48,6 +48,9 @@ builder.Services.AddScoped<IPasswordHasher<Cuenta>, PasswordHasher<Cuenta>>();
 builder.Services.AddSingleton<ResultStorage>();
 builder.Services.AddSingleton<IPushSender, FirebasePush>();
 builder.Services.AddHttpClient("FirebasePush");
+builder.Services.AddHttpClient<BrevoEmail>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHostedService<EnviosPushWorker>();
 builder.Services.AddSingleton<CloudinaryResultStorage>();
 builder.Services.AddHttpClient("Cloudinary")
@@ -101,6 +104,9 @@ builder.Services.AddAuthorization(o =>
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("email", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     foreach (var (name, limit) in new[] { ("login", 10), ("public", 60) })
         o.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",

@@ -69,20 +69,6 @@
       <p-button label="Usar otra cuenta" [text]="true" icon="pi pi-arrow-left" styleClass="mt-4" (onClick)="reiniciar()" />
     } @else {
       <h2 class="text-2xl font-semibold">Inicia sesión</h2>
-      <p class="mt-1.5 text-sm text-bone-600">Elige cómo entras a MediLink.</p>
-
-      <p-selectbutton
-        class="mt-6"
-        [options]="perfiles"
-        optionLabel="label"
-        optionValue="value"
-        [allowEmpty]="false"
-        [fluid]="true"
-        ariaLabelledBy="perfil-label"
-        [ngModel]="perfil()"
-        (ngModelChange)="cambiarPerfil($event)"
-      />
-      <span id="perfil-label" class="sr-only">Tipo de cuenta</span>
 
       <form class="mt-6 grid gap-5" [formGroup]="form" (ngSubmit)="entrar()" novalidate>
         <div>

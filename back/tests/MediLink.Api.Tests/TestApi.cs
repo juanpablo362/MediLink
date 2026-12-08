@@ -20,7 +20,7 @@ public sealed class TestClock : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-public sealed class TestApi(bool development = false, IPushSender? push = null) : WebApplicationFactory<Program>
+public sealed class TestApi(bool development = false, IPushSender? push = null, HttpMessageHandler? brevo = null) : WebApplicationFactory<Program>
 {
     public const string Password = "Test-only-password-2026!";
     private readonly string root = Path.Combine(Path.GetTempPath(), "medilink-tests", Guid.NewGuid().ToString("N"));
@@ -51,19 +51,25 @@ public sealed class TestApi(bool development = false, IPushSender? push = null) 
             ["Jwt:SigningKey"] = "test-only-signing-key-with-at-least-32-bytes-2026",
             ["Bootstrap:Enabled"] = "true", ["Bootstrap:Password"] = Password,
             ["Bootstrap:Usuario"] = "admin", ["Bootstrap:Nombre"] = "Admin de pruebas", ["Bootstrap:Correo"] = "admin@example.test",
-            ["Logging:LogLevel:Default"] = "Warning"
+            ["Logging:LogLevel:Default"] = "Warning",
+            ["Brevo:ApiKey"] = brevo is null ? null : "test-brevo-key",
+            ["Brevo:SenderEmail"] = "resultados@example.test",
+            ["Brevo:PublicWebUrl"] = "https://portal.example.test"
         }));
         builder.ConfigureServices(s =>
         {
             s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
             if (push is not null) s.Replace(ServiceDescriptor.Singleton(push));
+            if (brevo is not null) s.AddHttpClient<BrevoEmail>().ConfigurePrimaryHttpMessageHandler(() => brevo);
         });
     }
 
-    public async Task<HttpClient> Login(string user = "admin", string type = "lab")
+    public async Task<HttpClient> Login(string user = "admin", string? type = "lab")
     {
         var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { usuario = user, contrasena = Password, tipo = type });
+        var credentials = new Dictionary<string, string> { ["usuario"] = user, ["contrasena"] = Password };
+        if (type is not null) credentials["tipo"] = type;
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/login", credentials);
         var data = await Read<TokenDto>(response, HttpStatusCode.OK);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", data.AccessToken);
         return client;

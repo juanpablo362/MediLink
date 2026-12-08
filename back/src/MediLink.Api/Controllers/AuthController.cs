@@ -24,8 +24,9 @@ public sealed class AuthController(MediLinkDbContext db, IPasswordHasher<Cuenta>
         var account = await db.Cuentas.SingleOrDefaultAsync(x => x.UsuarioNormalizado == username, ct);
         var verification = passwords.VerifyHashedPassword(account ?? Dummy, account?.PasswordHash ?? DummyHash, request.Contrasena);
         var now = clock.GetUtcNow().UtcDateTime;
+        var tipo = account is null ? null : AccountType(account);
         if (account is null || !account.Activo || (account.BloqueadoHasta is { } blocked && blocked > now)
-            || request.Tipo != AccountType(account))
+            || (request.Tipo is null ? tipo == "paciente" : request.Tipo != tipo))
             return Unauthorized(new ProblemDetails { Status = 401, Title = "Usuario o contraseña incorrectos." });
         if (verification == PasswordVerificationResult.Failed)
         {
@@ -40,7 +41,7 @@ public sealed class AuthController(MediLinkDbContext db, IPasswordHasher<Cuenta>
             account.PasswordHash = passwords.HashPassword(account, request.Contrasena);
         await db.SaveChangesAsync(ct);
         var session = await Session(account, ct);
-        if (AccountType(account) == "lab" && session.Sucursales.Count == 0)
+        if (tipo == "lab" && session.Sucursales.Count == 0)
             return StatusCode(403, new ProblemDetails { Status = 403, Title = "Tu cuenta no tiene sucursales asignadas." });
         var (token, expires) = tokens.Create(account);
         return new TokenDto(token, "Bearer", expires, session);

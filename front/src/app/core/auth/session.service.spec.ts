@@ -9,7 +9,7 @@ import { apiAuthInterceptor } from './api-auth.interceptor';
 import { MEDICO_STORAGE_KEY, MedicoSessionService } from './medico-session.service';
 import { SessionService } from './session.service';
 
-describe('sesión médica con la API', () => {
+describe('inicio de sesión con la API', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
@@ -33,16 +33,15 @@ describe('sesión médica con la API', () => {
 
   it('valida la contraseña en el backend y restaura la identidad de la respuesta', async () => {
     const session = TestBed.inject(SessionService);
-    const login = session.accederMedico('  medico.demo  ', 'contrasena-real');
+    const login = session.acceder('  medico.demo  ', 'contrasena-real');
     const request = http.expectOne(apiUrl('auth/login'));
     expect(request.request.body).toEqual({
       usuario: 'medico.demo',
       contrasena: 'contrasena-real',
-      tipo: 'medico',
     });
     expect(request.request.headers.has('Authorization')).toBe(false);
     request.flush(tokenMedico());
-    expect((await login).ok).toBe(true);
+    expect(await login).toEqual({ ok: true, tipo: 'medico', sucursales: [] });
     expect(session.medico()).toEqual({
       tipo: 'medico',
       medicoId: 'medico-1',
@@ -54,7 +53,7 @@ describe('sesión médica con la API', () => {
 
   it('rechaza las credenciales incorrectas incluso si el médico existe en los datos simulados', async () => {
     const session = TestBed.inject(SessionService);
-    const login = session.accederMedico('emarquez', 'cualquier-clave');
+    const login = session.acceder('emarquez', 'cualquier-clave');
     http
       .expectOne(apiUrl('auth/login'))
       .flush(
@@ -66,6 +65,28 @@ describe('sesión médica con la API', () => {
     expect(sessionStorage.getItem(MEDICO_STORAGE_KEY)).toBeNull();
   });
 
+  it('espera la selección de una sucursal asignada antes de iniciar la sesión de laboratorio', async () => {
+    const session = TestBed.inject(SessionService);
+    const sucursales = [
+      { id: 'norte', nombre: 'Norte', direccion: '', telefono: '', usuarioIds: ['lab-1'] },
+      { id: 'sur', nombre: 'Sur', direccion: '', telefono: '', usuarioIds: ['lab-1'] },
+    ];
+    const login = session.acceder('laboratorio', 'contrasena-real');
+    const request = http.expectOne(apiUrl('auth/login'));
+    expect(request.request.body).toEqual({ usuario: 'laboratorio', contrasena: 'contrasena-real' });
+    request.flush({
+      ...tokenMedico(),
+      sesion: { id: 'lab-1', nombre: 'Laboratorio', tipo: 'lab', rol: 'lab', sucursales },
+    });
+
+    expect(await login).toEqual({ ok: true, tipo: 'lab', sucursales });
+    expect(session.sesion()).toBeNull();
+    session.elegirSucursal('otra');
+    expect(session.sesion()).toBeNull();
+    session.elegirSucursal('sur');
+    expect(session.lab()?.sucursalId).toBe('sur');
+  });
+
   it('permite una sesión en memoria si el navegador bloquea el almacenamiento', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Storage blocked');
@@ -74,7 +95,7 @@ describe('sesión médica con la API', () => {
       throw new DOMException('Storage blocked');
     });
     const session = TestBed.inject(SessionService);
-    const login = session.accederMedico('medico.demo', 'contrasena-real');
+    const login = session.acceder('medico.demo', 'contrasena-real');
     http.expectOne(apiUrl('auth/login')).flush(tokenMedico());
     expect((await login).ok).toBe(true);
     expect(session.medico()?.medicoId).toBe('medico-1');
@@ -82,7 +103,7 @@ describe('sesión médica con la API', () => {
 
   it('informa un fallo de conexión sin iniciar una sesión simulada', async () => {
     const session = TestBed.inject(SessionService);
-    const login = session.accederMedico('medico.demo', 'contrasena-real');
+    const login = session.acceder('medico.demo', 'contrasena-real');
     http.expectOne(apiUrl('auth/login')).error(new ProgressEvent('error'));
     const result = await login;
     expect(result.ok).toBe(false);
@@ -144,7 +165,7 @@ describe('sesión médica con la API', () => {
 
   it('cierra la sesión local y revoca el token en el servidor', async () => {
     const session = TestBed.inject(SessionService);
-    const login = session.accederMedico('medico.demo', 'contrasena-real');
+    const login = session.acceder('medico.demo', 'contrasena-real');
     http.expectOne(apiUrl('auth/login')).flush(tokenMedico());
     await login;
     session.cerrarSesion();

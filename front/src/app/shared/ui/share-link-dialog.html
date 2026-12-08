@@ -56,8 +56,8 @@
         [outlined]="true"
         styleClass="w-full justify-start"
         [loading]="enviando()"
-        [disabled]="!enlace() || !p.correo"
-        (onClick)="enviarCorreo(p.correo)"
+        [disabled]="!enlace() || !p.correo || enviando()"
+        (onClick)="enviarCorreo()"
       />
       <p-button
         icon="pi pi-whatsapp"

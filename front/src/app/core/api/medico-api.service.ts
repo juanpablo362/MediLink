@@ -5,18 +5,12 @@ import { Observable, map, timeout } from 'rxjs';
 import { MedicoSessionService } from '@core/auth/medico-session.service';
 import { OrdenVista } from './ordenes-vista.service';
 import { apiUrl } from './api-url';
-import { FiltrosOrdenesMedico, OrdenApi, Pagina, TokenApi } from './contracts';
+import { FiltrosOrdenesMedico, OrdenApi, Pagina } from './contracts';
 
 @Injectable({ providedIn: 'root' })
 export class MedicoApiService {
   private readonly http = inject(HttpClient);
   private readonly session = inject(MedicoSessionService);
-
-  login(usuario: string, contrasena: string): Observable<TokenApi> {
-    return this.http
-      .post<TokenApi>(apiUrl('auth/login'), { usuario: usuario.trim(), contrasena, tipo: 'medico' })
-      .pipe(timeout(20_000));
-  }
 
   logout(token: string): Observable<void> {
     return this.http

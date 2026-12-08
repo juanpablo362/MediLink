@@ -2,11 +2,11 @@
   <p-button label="Nuevo médico" icon="pi pi-plus" (onClick)="abrir(null)" />
 </ml-page-header>
 
-<ml-search-field class="mt-6 max-w-md" placeholder="Nombre, especialidad o cédula" label="Buscar médicos" [(value)]="consulta" />
+<ml-search-field class="mt-6 max-w-md" placeholder="Nombre, especialidad o cédula" label="Buscar médicos" [value]="consulta()" (valueChange)="buscar($event)" />
 <p class="sr-only" aria-live="polite">{{ filtrados().length }} médicos encontrados</p>
 
 <ul class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" role="list">
-  @for (m of filtrados(); track m.id) {
+  @for (m of medicosPagina(); track m.id) {
     <li class="surface-card flex flex-col p-5">
       <div class="flex items-start gap-3">
         <span class="grid size-11 shrink-0 place-items-center rounded-full bg-ink-100 text-sm font-semibold text-ink-800" aria-hidden="true">
@@ -33,6 +33,21 @@
     </li>
   }
 </ul>
+
+@if (filtrados().length > porPagina) {
+  <nav class="mt-4" aria-label="Páginas del catálogo de médicos">
+    <p-paginator
+      [first]="inicio()"
+      [rows]="porPagina"
+      [totalRecords]="filtrados().length"
+      [pageLinkSize]="3"
+      [showFirstLastIcon]="false"
+      [showCurrentPageReport]="true"
+      currentPageReportTemplate="{first}–{last} de {totalRecords}"
+      (onPageChange)="cambiarPagina($event)"
+    />
+  </nav>
+}
 
 <p-dialog
   [(visible)]="dialogo"

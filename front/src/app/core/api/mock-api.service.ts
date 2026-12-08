@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { environment } from '@env/environment';
 import { SessionService } from '@core/auth/session.service';
+import { OfflineOrdersService, OrdenOffline } from '@core/offline/offline-orders.service';
 import {
   Actividad,
   Adjunto,
@@ -33,6 +34,7 @@ type ConId = { id: Id };
 export class MockApiService {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
+  private readonly offline = inject(OfflineOrdersService);
   private readonly base = environment.apiUrl;
 
   private readonly _ordenes = signal<Orden[]>([]);
@@ -66,6 +68,10 @@ export class MockApiService {
   readonly sucursalesPorId = computed(() => new Map(this._sucursales().map((s) => [s.id, s])));
 
   constructor() {
+    this.offline.sincronizadas$.subscribe((orden) => {
+      this.upsert(this._ordenes, orden);
+      void this.refrescarActividad(orden.sucursalId);
+    });
     effect(() => {
       const s = this.session.sesion();
       if (!s) {
@@ -111,24 +117,42 @@ export class MockApiService {
   }
 
   async refrescarPacientes(q = ''): Promise<void> {
-    let params = new HttpParams().set('page', 1).set('pageSize', 100);
-    if (q.trim()) params = params.set('q', q.trim());
-    const page = await firstValueFrom(this.http.get<Page<Paciente>>(`${this.base}/pacientes`, { params })).catch(() => null);
-    if (page) this._pacientes.set(page.items);
+    const items = await this.listarPaginas<Paciente>('pacientes', q).catch(() => null);
+    if (items) {
+      this._pacientes.set(items);
+      await this.guardarCatalogo('pacientes', items);
+      return;
+    }
+    if (!q.trim()) {
+      const cache = await this.leerCatalogo<Paciente>('pacientes');
+      if (cache) this._pacientes.set(cache);
+    }
   }
 
   async refrescarMedicos(q = ''): Promise<void> {
-    let params = new HttpParams().set('page', 1).set('pageSize', 100);
-    if (q.trim()) params = params.set('q', q.trim());
-    const page = await firstValueFrom(this.http.get<Page<Medico>>(`${this.base}/medicos`, { params })).catch(() => null);
-    if (page) this._medicos.set(page.items);
+    const items = await this.listarPaginas<Medico>('medicos', q).catch(() => null);
+    if (items) {
+      this._medicos.set(items);
+      await this.guardarCatalogo('medicos', items);
+      return;
+    }
+    if (!q.trim()) {
+      const cache = await this.leerCatalogo<Medico>('medicos');
+      if (cache) this._medicos.set(cache);
+    }
   }
 
   async refrescarEstudios(q = ''): Promise<void> {
-    let params = new HttpParams().set('page', 1).set('pageSize', 100);
-    if (q.trim()) params = params.set('q', q.trim());
-    const page = await firstValueFrom(this.http.get<Page<Estudio>>(`${this.base}/estudios`, { params })).catch(() => null);
-    if (page) this._estudios.set(page.items);
+    const items = await this.listarPaginas<Estudio>('estudios', q).catch(() => null);
+    if (items) {
+      this._estudios.set(items);
+      await this.guardarCatalogo('estudios', items);
+      return;
+    }
+    if (!q.trim()) {
+      const cache = await this.leerCatalogo<Estudio>('estudios');
+      if (cache) this._estudios.set(cache);
+    }
   }
 
   async refrescarInstitucion(): Promise<void> {
@@ -154,21 +178,45 @@ export class MockApiService {
     ));
   }
 
-  private async listarPaginas<T>(ruta: string): Promise<T[]> {
+  private async listarPaginas<T>(ruta: string, q = ''): Promise<T[]> {
     const items: T[] = [];
     for (let page = 1; ; page++) {
+      let params = new HttpParams().set('page', page).set('pageSize', 100);
+      if (q.trim()) params = params.set('q', q.trim());
       const respuesta = await firstValueFrom(this.http.get<Page<T>>(`${this.base}/${ruta}`, {
-        params: { page, pageSize: 100 },
+        params,
       }));
       items.push(...respuesta.items);
       if (!respuesta.items.length || items.length >= respuesta.total) return items;
     }
   }
 
+  private async guardarCatalogo<T extends Paciente | Medico | Estudio>(tipo: 'pacientes' | 'medicos' | 'estudios', items: T[]): Promise<void> {
+    const sesion = this.session.lab();
+    if (!sesion) return;
+    await this.offline.guardarCatalogo(sesion.usuarioId, sesion.sucursalId, tipo, items).catch(() => {});
+  }
+
+  private async leerCatalogo<T extends Paciente | Medico | Estudio>(tipo: 'pacientes' | 'medicos' | 'estudios'): Promise<T[] | null> {
+    const sesion = this.session.lab();
+    return sesion ? this.offline.leerCatalogo<T>(sesion.usuarioId, sesion.sucursalId, tipo).catch(() => null) : null;
+  }
+
   // ---------- Órdenes ----------
 
-  async crearOrden(datos: NuevaOrden, sucursalId: Id): Promise<Orden> {
+  async crearOrden(datos: NuevaOrden, sucursalId: Id): Promise<{ tipo: 'registrada'; orden: Orden } | { tipo: 'pendiente' }> {
+    const sesion = this.session.lab();
+    const paciente = this.pacientesPorId().get(datos.pacienteId);
+    const estudios = datos.estudioIds.map((id) => this.estudiosPorId().get(id)).filter((x): x is Estudio => !!x);
+    if (!sesion || !paciente || estudios.length !== datos.estudioIds.length) {
+      throw new Error('Faltan datos cargados para guardar la orden. Conéctate y vuelve a intentarlo.');
+    }
+    const claveCliente = crypto.randomUUID();
     try {
+      if (!this.offline.conectada()) {
+        await this.encolarOrden(datos, sucursalId, sesion.usuarioId, claveCliente, paciente, estudios);
+        return { tipo: 'pendiente' };
+      }
       const orden = await firstValueFrom(
         this.http.post<Orden>(`${this.base}/ordenes`, {
           pacienteId: datos.pacienteId,
@@ -179,14 +227,44 @@ export class MockApiService {
           fechaEntrega: datos.fechaEntrega,
           entrega: datos.entrega,
           notas: datos.notas ?? '',
+          claveCliente,
         }),
       );
       this._ordenes.update((list) => [orden, ...list]);
       void this.refrescarActividad(sucursalId);
-      return orden;
+      return { tipo: 'registrada', orden };
     } catch (err) {
+      if (esFallaDeConexion(err)) {
+        await this.encolarOrden(datos, sucursalId, sesion.usuarioId, claveCliente, paciente, estudios);
+        return { tipo: 'pendiente' };
+      }
       throw new Error(extraerErrorApi(err, 'No se pudo registrar la orden.'));
     }
+  }
+
+  private async encolarOrden(
+    datos: NuevaOrden,
+    sucursalId: Id,
+    usuarioId: Id,
+    claveCliente: string,
+    paciente: Paciente,
+    estudios: Estudio[],
+  ): Promise<void> {
+    const medico = datos.medicoId ? this.medicosPorId().get(datos.medicoId) : undefined;
+    const registro: OrdenOffline = {
+      id: claveCliente,
+      claveCliente,
+      usuarioId,
+      sucursalId,
+      creado: new Date().toISOString(),
+      pacienteNombre: `${paciente.nombre} ${paciente.apellidos}`.trim(),
+      medicoNombre: medico?.nombre ?? datos.medicoExterno ?? 'Sin médico',
+      estudios: estudios.map(({ id, nombre }) => ({ id, nombre })),
+      total: estudios.reduce((total, estudio) => total + estudio.precio, 0),
+      datos,
+      estado: 'pendiente',
+    };
+    await this.offline.encolar(registro);
   }
 
   async adjuntar(ordenId: Id, estudioId: Id, archivos: File[]): Promise<void> {
@@ -462,4 +540,8 @@ function extraerErrorApi(err: unknown, fallback: string): string {
     }
   }
   return fallback;
+}
+
+function esFallaDeConexion(err: unknown): boolean {
+  return err instanceof HttpErrorResponse && (err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500);
 }

@@ -14,6 +14,7 @@ import { TextareaModule } from 'primeng/textarea';
 
 import { MockApiService } from '@core/api/mock-api.service';
 import { SessionService } from '@core/auth/session.service';
+import { OfflineOrdersService } from '@core/offline/offline-orders.service';
 import { Estudio, FormaEntrega, Paciente } from '@core/models';
 import { coincide, edad, nombreCompleto } from '@core/util/format';
 import { PageHeader } from '@shared/ui/page-header';
@@ -46,6 +47,7 @@ type ModoMedico = 'catalogo' | 'externo' | 'ninguno';
 export default class NuevaOrdenPage {
   protected readonly api = inject(MockApiService);
   protected readonly session = inject(SessionService);
+  protected readonly offline = inject(OfflineOrdersService);
   private readonly router = inject(Router);
   private readonly toast = inject(MessageService);
 
@@ -180,9 +182,9 @@ export default class NuevaOrdenPage {
     if (this.creando() || !this.puedeCrear()) return;
     this.creando.set(true);
     const modo = this.modoMedico();
-    let orden;
+    let resultado: Awaited<ReturnType<MockApiService['crearOrden']>>;
     try {
-      orden = await this.api.crearOrden(
+      resultado = await this.api.crearOrden(
         {
           pacienteId: this.pacienteId()!,
           medicoId: modo === 'catalogo' ? this.medicoId() : null,
@@ -200,6 +202,11 @@ export default class NuevaOrdenPage {
     } finally {
       this.creando.set(false);
     }
-    void this.router.navigate(['/lab/ordenes', orden.id], { info: { ordenRegistrada: orden.id } });
+    if (resultado.tipo === 'pendiente') {
+      this.toast.add({ severity: 'info', summary: 'Orden guardada en este dispositivo', detail: 'Se enviará cuando vuelva la conexión.' });
+      void this.router.navigate(['/lab']);
+      return;
+    }
+    void this.router.navigate(['/lab/ordenes', resultado.orden.id], { info: { ordenRegistrada: resultado.orden.id } });
   }
 }

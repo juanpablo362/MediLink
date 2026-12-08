@@ -102,6 +102,17 @@
       }
     </div>
 
+    @if (!offline.conectada()) {
+      <span class="rounded-full bg-wait-50 px-3 py-1.5 text-xs font-semibold text-wait-700" role="status">
+        <i class="pi pi-wifi mr-1" aria-hidden="true"></i>Sin conexión
+        @if (offline.pendientes().length) { · {{ offline.pendientes().length }} pendiente(s) }
+      </span>
+    } @else if (offline.pendientes().length) {
+      <span class="rounded-full bg-wait-50 px-3 py-1.5 text-xs font-semibold text-wait-700" role="status">
+        <i class="pi pi-sync mr-1" aria-hidden="true"></i>{{ offline.pendientes().length }} por sincronizar
+      </span>
+    }
+
     <div class="ml-auto flex items-center gap-2">
       <button
         type="button"

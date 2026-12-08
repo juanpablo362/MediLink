@@ -415,6 +415,10 @@ namespace MediLink.Api.Data.Migrations.Postgres
                     b.Property<string>("Id")
                         .HasColumnType("text");
 
+                    b.Property<string>("ClaveCliente")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)");
+
                     b.Property<bool>("EntregaCorreo")
                         .HasColumnType("boolean");
 
@@ -468,6 +472,9 @@ namespace MediLink.Api.Data.Migrations.Postgres
                         .HasColumnType("numeric(12,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClaveCliente")
+                        .IsUnique();
 
                     b.HasIndex("Folio")
                         .IsUnique();

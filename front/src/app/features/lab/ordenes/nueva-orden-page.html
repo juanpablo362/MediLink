@@ -1,7 +1,17 @@
-<a routerLink="/lab/ordenes" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-bone-600 hover:text-ink-900">
-  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>Órdenes
+<a [routerLink]="offline.conectada() ? '/lab/ordenes' : '/lab'" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-bone-600 hover:text-ink-900">
+  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>{{ offline.conectada() ? 'Órdenes' : 'Panel' }}
 </a>
 <ml-page-header title="Nueva orden" [subtitle]="'Sucursal ' + (session.sucursalActual()?.nombre ?? '')" />
+
+@if (!offline.conectada()) {
+  <div class="mt-4 rounded-xl border border-wait-600/25 bg-wait-50 px-4 py-3 text-sm text-wait-700" role="status">
+    <p class="font-semibold">Sin conexión</p>
+    <p class="mt-1">La orden se guardará en este dispositivo y se enviará al recuperar internet.</p>
+    @if (!api.pacientes().length || !api.estudios().length) {
+      <p class="mt-1">Conéctate una vez para cargar los catálogos necesarios para crear órdenes sin conexión.</p>
+    }
+  </div>
+}
 
 <!-- Indicador de pasos -->
 <nav class="mt-6" aria-label="Pasos de la orden">

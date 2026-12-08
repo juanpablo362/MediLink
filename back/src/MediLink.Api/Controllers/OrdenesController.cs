@@ -49,6 +49,21 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
     public async Task<ActionResult<OrdenDto>> Create(NuevaOrdenRequest r, CancellationToken ct)
     {
         await access.RequireBranch(r.SucursalId, ct);
+        if (!string.IsNullOrWhiteSpace(r.ClaveCliente))
+        {
+            var existente = await db.Ordenes.AsNoTracking()
+                .Include(x => x.Paciente)
+                .Include(x => x.Estudios).ThenInclude(x => x.Estudio)
+                .Include(x => x.Estudios).ThenInclude(x => x.Adjuntos)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(x => x.ClaveCliente == r.ClaveCliente, ct);
+            if (existente is not null)
+            {
+                if (existente.SucursalId != r.SucursalId)
+                    throw ApiException.Conflict("La clave de envío ya está asociada con otra sucursal.");
+                return Ok(existente.ToDto());
+            }
+        }
         var patient = await db.Pacientes.SingleOrDefaultAsync(x => x.Id == r.PacienteId, ct) ?? throw ApiException.Invalid("El paciente no existe.");
         if (r.MedicoId is not null && !await db.Medicos.AnyAsync(x => x.Id == r.MedicoId && x.Cuenta.Activo, ct))
             throw ApiException.Invalid("El médico no existe o está desactivado.");
@@ -65,6 +80,7 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         await db.Consecutivos.Where(x => x.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(x => x.Valor, x => x.Valor + 1), ct);
         var order = new Orden
         {
+            ClaveCliente = r.ClaveCliente,
             Folio = await db.Consecutivos.Where(x => x.Id == 1).Select(x => x.Valor).SingleAsync(ct),
             PacienteId = r.PacienteId, Paciente = patient, MedicoId = r.MedicoId, MedicoExterno = r.MedicoExterno?.Trim(), SucursalId = r.SucursalId,
             FechaRegistro = now, FechaEntrega = r.FechaEntrega.Value.UtcDateTime,

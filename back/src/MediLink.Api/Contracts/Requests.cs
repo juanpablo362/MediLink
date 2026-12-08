@@ -90,6 +90,7 @@ public sealed record FormaEntrega(bool Impreso, bool Correo, bool Whatsapp);
 
 public sealed class NuevaOrdenRequest
 {
+    [StringLength(36)] public string? ClaveCliente { get; set; }
     [Required, StringLength(32)] public string PacienteId { get; set; } = "";
     [StringLength(32)] public string? MedicoId { get; set; }
     [StringLength(160)] public string? MedicoExterno { get; set; }

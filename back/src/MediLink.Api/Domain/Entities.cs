@@ -103,6 +103,7 @@ public sealed class Institucion
 
 public sealed class Orden : Entity
 {
+    public string? ClaveCliente { get; set; }
     public int Folio { get; set; }
     public string PacienteId { get; set; } = "";
     public Paciente Paciente { get; set; } = null!;

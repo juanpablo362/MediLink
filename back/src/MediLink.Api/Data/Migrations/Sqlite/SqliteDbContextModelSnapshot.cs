@@ -410,6 +410,10 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                     b.Property<string>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ClaveCliente")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("EntregaCorreo")
                         .HasColumnType("INTEGER");
 
@@ -463,6 +467,9 @@ namespace MediLink.Api.Data.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClaveCliente")
+                        .IsUnique();
 
                     b.HasIndex("Folio")
                         .IsUnique();

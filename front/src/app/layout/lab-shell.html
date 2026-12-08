@@ -197,3 +197,13 @@
     }
   </ul>
 </p-drawer>
+<p-toast key="orden-sincronizada" position="top-right" [breakpoints]="{ '640px': { width: '100%', right: '0', left: '0' } }">
+  <ng-template #message let-mensaje>
+    <div>
+      <p class="font-semibold">{{ mensaje.summary }}</p>
+      <a [routerLink]="['/lab/ordenes', mensaje.data]" class="inline-flex min-h-11 items-center underline underline-offset-2">
+        Abrir orden {{ mensaje.detail }}
+      </a>
+    </div>
+  </ng-template>
+</p-toast>

@@ -308,6 +308,36 @@ public sealed class ApiTests
     }
 
     [Fact]
+    public async Task Retrying_an_accepted_offline_order_returns_its_original_folio()
+    {
+        using var app = new TestApi();
+        using var admin = await app.Login();
+        var branch = await Branch(admin);
+        var patient = await Patient(admin);
+        var study = await Study(admin);
+        var request = new
+        {
+            pacienteId = patient.Id,
+            sucursalId = branch.Id,
+            estudioIds = new[] { study.Id },
+            fechaEntrega = app.Clock.Now.AddDays(2),
+            entrega = new { impreso = true, correo = false, whatsapp = false },
+            claveCliente = Guid.NewGuid().ToString()
+        };
+
+        var original = await TestApi.Read<OrdenDto>(await admin.PostAsJsonAsync("/api/v1/ordenes", request));
+        app.Clock.Now = app.Clock.Now.AddDays(3);
+        var repeated = await TestApi.Read<OrdenDto>(await admin.PostAsJsonAsync("/api/v1/ordenes", request), HttpStatusCode.OK);
+
+        Assert.Equal(original.Id, repeated.Id);
+        Assert.Equal(original.Folio, repeated.Folio);
+        await app.WithDb(async db =>
+        {
+            Assert.Equal(1, await db.Ordenes.CountAsync());
+        });
+    }
+
+    [Fact]
     public async Task Stale_order_update_cannot_overwrite_a_concurrent_result_upload()
     {
         using var app = new TestApi(); using var admin = await app.Login();

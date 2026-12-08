@@ -5,9 +5,49 @@
 </ml-page-header>
 
 @if (offline.pendientes().length) {
-  <section class="mt-5 rounded-2xl border border-wait-600/25 bg-wait-50 p-4 text-sm text-wait-700 sm:p-5" role="status">
-    <strong>{{ offline.pendientes().length }} orden(es) pendiente(s) de sincronización.</strong>
-    <span> Esta lista muestra las órdenes confirmadas por el servidor; las pendientes aparecerán aquí después de sincronizarse y recibir su folio.</span>
+  <section class="surface-card mt-5 overflow-hidden" aria-labelledby="ordenes-locales">
+    <div class="border-b border-bone-200 px-4 py-3 sm:px-5">
+      <h2 id="ordenes-locales" class="font-semibold">Órdenes pendientes de sincronizar</h2>
+      @if (!offline.conectada()) {
+        <p class="mt-1 text-sm text-bone-600" role="status">Sin conexión. El reintento manual estará disponible al reconectar.</p>
+      }
+    </div>
+    <ul class="divide-y divide-bone-100" role="list">
+      @for (orden of offline.pendientes(); track orden.id) {
+        <li class="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
+          <div class="min-w-0 flex-1 basis-52 wrap-break-word">
+            <h3 class="font-medium text-ink-950">{{ orden.pacienteNombre }}</h3>
+            <p class="mt-0.5 text-sm text-bone-700">{{ resumenEstudios(orden.estudios) }}</p>
+            <div class="mt-2 text-sm" role="status">
+              <span
+                class="inline-block rounded-full px-2 py-0.5 text-xs font-semibold"
+                [class]="orden.estado === 'error' ? 'bg-coral-50 text-coral-700' : 'bg-wait-50 text-wait-700'"
+              >{{ estadosOffline[orden.estado] }}</span>
+              @if (orden.estado === 'error') {
+                <p class="mt-1 text-coral-700">{{ orden.error }}</p>
+              }
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            @if (orden.estado === 'error') {
+              <a
+                routerLink="/lab/ordenes/nueva"
+                [queryParams]="{ editar: orden.id }"
+                class="inline-flex min-h-11 items-center rounded-field px-3 text-sm font-semibold text-ink-700 underline underline-offset-2 hover:bg-ink-50"
+                [attr.aria-label]="'Editar orden de ' + orden.pacienteNombre"
+              >Editar</a>
+            }
+            <button
+              type="button"
+              class="min-h-11 rounded-field border border-bone-300 px-3 text-sm font-semibold text-ink-800 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-60"
+              [disabled]="!offline.conectada() || orden.estado === 'sincronizando'"
+              [attr.aria-label]="'Reintentar orden de ' + orden.pacienteNombre"
+              (click)="reintentar(orden.id)"
+            >Reintentar</button>
+          </div>
+        </li>
+      }
+    </ul>
   </section>
 }
 
@@ -62,7 +102,7 @@
             <span class="block text-xs text-bone-500">{{ o.medicoNombre }}</span>
           </td>
           <td>
-            <span class="block max-w-64 truncate text-sm">{{ resumenEstudios(o) }}</span>
+            <span class="block max-w-64 truncate text-sm">{{ resumenEstudios(o.estudiosDetalle) }}</span>
             <span class="mt-0.5 flex items-center gap-2 text-xs text-bone-500">
               {{ o.resultadosCargados }}/{{ o.estudiosDetalle.length }} con resultado
               @if (o.tieneDicom) {
@@ -105,7 +145,7 @@
             </div>
             <ml-status-badge class="shrink-0" [estado]="o.estado" [vencida]="o.vencida" />
           </div>
-          <p class="mt-2 line-clamp-2 text-sm text-bone-700">{{ resumenEstudios(o) }}</p>
+          <p class="mt-2 line-clamp-2 text-sm text-bone-700">{{ resumenEstudios(o.estudiosDetalle) }}</p>
           <div class="mt-3 flex items-center justify-between text-xs text-bone-500">
             <span><i class="pi pi-calendar mr-1" aria-hidden="true"></i>Entrega {{ o.fechaEntrega | date: 'dd/MM/yyyy' }}</span>
             <span>{{ o.resultadosCargados }}/{{ o.estudiosDetalle.length }} resultados</span>

@@ -9,13 +9,14 @@ import { OfflineOrdersService } from '@core/offline/offline-orders.service';
 import { ActividadTipo } from '@core/models';
 import { folio, mismoDia, nombreCompleto } from '@core/util/format';
 import { EmptyState } from '@shared/ui/empty-state';
+import { CargaLaboratorio } from '@shared/ui/carga-laboratorio';
 import { StatCard } from '@shared/ui/stat-card';
 import { StatusBadge } from '@shared/ui/status-badge';
 import { injectOrdenesSucursal } from '../ordenes/ordenes-sucursal';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, StatCard, StatusBadge, EmptyState],
+  imports: [RouterLink, DatePipe, StatCard, StatusBadge, EmptyState, CargaLaboratorio],
   templateUrl: './panel-page.html',
 })
 export default class PanelPage {
@@ -23,6 +24,7 @@ export default class PanelPage {
   protected readonly offline = inject(OfflineOrdersService);
   protected readonly vista = inject(OrdenesVistaService);
   private readonly api = inject(MockApiService);
+  protected readonly estadoOrdenes = this.api.cargas.ordenes.status;
   private readonly ordenes = injectOrdenesSucursal();
 
   protected readonly hoy = new Date();
@@ -45,6 +47,14 @@ export default class PanelPage {
     return this.ordenes().filter((o) => o.fechaCierre && new Date(o.fechaCierre).getTime() >= hace7);
   });
   protected readonly prioridad = computed(() => [...this.atrasadas(), ...this.entreganHoy()].slice(0, 6));
+
+  protected valorResumen(valor: number): number | string {
+    switch (this.estadoOrdenes()) {
+      case 'resolved': return valor;
+      case 'error': return 'Sin datos';
+      default: return 'Dato pendiente';
+    }
+  }
 
   protected readonly actividad = computed(() => {
     const ids = new Set(this.ordenes().map((o) => o.id));

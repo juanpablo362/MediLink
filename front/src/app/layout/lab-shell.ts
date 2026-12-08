@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { MenuItem, MessageService } from 'primeng/api';
@@ -9,11 +9,12 @@ import { AvatarModule } from 'primeng/avatar';
 import { DrawerModule } from 'primeng/drawer';
 import { MenuModule } from 'primeng/menu';
 import { SelectModule } from 'primeng/select';
+import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { SessionService } from '@core/auth/session.service';
 import { OfflineOrdersService } from '@core/offline/offline-orders.service';
-import { iniciales } from '@core/util/format';
+import { folio, iniciales } from '@core/util/format';
 import { Logo } from '@shared/ui/logo';
 
 interface NavItem {
@@ -32,6 +33,7 @@ interface NavItem {
     NgTemplateOutlet,
     FormsModule,
     SelectModule,
+    ToastModule,
     MenuModule,
     AvatarModule,
     DrawerModule,
@@ -94,6 +96,16 @@ export default class LabShell {
 
   constructor() {
     effect(() => localStorage.setItem('medilink.nav', this.colapsada() ? 'compacta' : 'amplia'));
+    this.offline.sincronizadas$.pipe(takeUntilDestroyed()).subscribe((orden) => {
+      this.toast.add({
+        key: 'orden-sincronizada',
+        severity: 'success',
+        summary: 'Orden sincronizada',
+        detail: folio(orden.folio),
+        data: orden.id,
+        life: 12_000,
+      });
+    });
   }
 
   protected cambiarSucursal(id: string): void {

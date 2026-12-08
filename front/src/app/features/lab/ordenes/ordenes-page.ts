@@ -2,11 +2,12 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { MessageService } from 'primeng/api';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { TableModule } from 'primeng/table';
 
 import { EstadoOrden } from '@core/models';
-import { OfflineOrdersService } from '@core/offline/offline-orders.service';
+import { EstadoOffline, OfflineOrdersService } from '@core/offline/offline-orders.service';
 import { coincide, folio, nombreCompleto } from '@core/util/format';
 import { EmptyState } from '@shared/ui/empty-state';
 import { PageHeader } from '@shared/ui/page-header';
@@ -26,7 +27,13 @@ export default class OrdenesPage {
   readonly estado = input<string>();
 
   private readonly ordenes = injectOrdenesSucursal();
+  private readonly toast = inject(MessageService);
   protected readonly offline = inject(OfflineOrdersService);
+  protected readonly estadosOffline: Record<EstadoOffline, string> = {
+    pendiente: 'Pendiente',
+    sincronizando: 'Sincronizando',
+    error: 'Error',
+  };
 
   protected readonly filtro = signal<Filtro>('todas');
   protected readonly consulta = signal('');
@@ -69,8 +76,19 @@ export default class OrdenesPage {
     });
   }
 
-  protected resumenEstudios(o: { estudiosDetalle: { nombre: string }[] }): string {
-    return o.estudiosDetalle.map((e) => e.nombre).join(', ');
+  protected resumenEstudios(estudios: { nombre: string }[]): string {
+    return estudios.map((estudio) => estudio.nombre).join(', ');
   }
 
+  protected async reintentar(id: string): Promise<void> {
+    try {
+      await this.offline.reintentar(id);
+    } catch {
+      this.toast.add({
+        severity: 'error',
+        summary: 'No se pudo reintentar el envío',
+        detail: 'Vuelve a intentarlo desde Órdenes pendientes.',
+      });
+    }
+  }
 }

@@ -1,7 +1,14 @@
-<a [routerLink]="offline.conectada() ? '/lab/ordenes' : '/lab'" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-bone-600 hover:text-ink-900">
-  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>{{ offline.conectada() ? 'Órdenes' : 'Panel' }}
+<a routerLink="/lab/ordenes" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-bone-600 hover:text-ink-900">
+  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>Órdenes
 </a>
-<ml-page-header title="Nueva orden" [subtitle]="'Sucursal ' + (session.sucursalActual()?.nombre ?? '')" />
+<ml-page-header [title]="editar() ? 'Editar orden pendiente' : 'Nueva orden'" [subtitle]="'Sucursal ' + (session.sucursalActual()?.nombre ?? '')" />
+
+@if (ordenEditada(); as orden) {
+  <p class="mt-4 rounded-xl bg-coral-50 px-4 py-3 text-sm text-coral-700">{{ orden.error }}</p>
+}
+@if (editar() && !ordenEditada()) {
+  <p class="mt-4 text-sm text-bone-700" role="status">La orden debe estar disponible en la lista de pendientes de esta sucursal para poder editarla.</p>
+} @else {
 
 @if (!offline.conectada()) {
   <div class="mt-4 rounded-xl border border-wait-600/25 bg-wait-50 px-4 py-3 text-sm text-wait-700" role="status">
@@ -144,6 +151,16 @@
       @case (3) {
         <h2 id="paso-3" class="text-lg font-semibold">Estudios</h2>
         <p class="mt-1 text-sm text-bone-600">Selecciona uno o varios. El total se calcula al momento.</p>
+        @for (estudio of estudiosNoDisponibles(); track estudio.id) {
+          <div class="mt-3 flex flex-wrap items-center gap-3 text-sm text-coral-700">
+            <p>{{ estudio.nombre }} no está disponible en el catálogo.</p>
+            <button
+              type="button"
+              class="min-h-11 rounded-field px-3 font-semibold underline underline-offset-2 hover:bg-coral-50"
+              (click)="alternarEstudio(estudio.id)"
+            >Quitar {{ estudio.nombre }}</button>
+          </div>
+        }
         <ml-search-field class="mt-5" placeholder="Buscar por nombre, clave o área" label="Buscar estudios" [(value)]="consultaEstudios" />
         <div class="mt-4 grid gap-5">
           @for (grupo of estudiosPorArea(); track grupo.area) {
@@ -198,12 +215,16 @@
               (ngModelChange)="elegirFecha($event)"
               [minDate]="hoy"
               dateFormat="dd/mm/yy"
+              [showTime]="true"
               [showIcon]="true"
               iconDisplay="input"
               class="w-full"
               inputStyleClass="w-full"
               appendTo="body"
             />
+            @if (!fechaValida()) {
+              <p class="mt-1 text-sm text-coral-700">Elige una fecha y hora de entrega futuras.</p>
+            }
           </div>
           <fieldset>
             <legend class="field-label">¿Cómo se entregan?</legend>
@@ -255,7 +276,7 @@
       } @else {
         <button type="button" class="btn-accent" [disabled]="!puedeCrear() || creando()" (click)="crear()">
           <i class="pi" [class]="creando() ? 'pi-spin pi-spinner' : 'pi-check'" aria-hidden="true"></i>
-          Registrar orden
+          {{ editar() ? 'Guardar y reintentar' : 'Registrar orden' }}
         </button>
       }
     </div>
@@ -299,3 +320,4 @@
 </div>
 
 <ml-paciente-form-dialog [(visible)]="dialogoPaciente" (guardado)="pacienteId.set($event.id)" />
+}

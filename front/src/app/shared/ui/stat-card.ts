@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { SkeletonModule } from 'primeng/skeleton';
 
 @Component({
   selector: 'ml-stat-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, SkeletonModule],
   template: `
     <a
       [routerLink]="link()"
@@ -22,7 +23,13 @@ import { RouterLink } from '@angular/router';
         </span>
       </div>
       <div>
-        <p class="text-2xl font-semibold tabular-nums tracking-tight text-ink-950 sm:text-4xl">{{ value() }}</p>
+        @if (loading()) {
+          <div class="flex h-8 items-center sm:h-10" aria-hidden="true" data-stat-skeleton>
+            <p-skeleton width="3ch" height="0.85em" styleClass="text-2xl sm:text-4xl" />
+          </div>
+        } @else {
+          <p class="text-2xl font-semibold tabular-nums tracking-tight text-ink-950 sm:text-4xl">{{ value() }}</p>
+        }
         @if (hint()) {
           <p class="sr-only sm:not-sr-only sm:mt-1 sm:block sm:text-sm sm:text-bone-500">{{ hint() }}</p>
         }
@@ -36,6 +43,7 @@ import { RouterLink } from '@angular/router';
 export class StatCard {
   readonly label = input.required<string>();
   readonly value = input.required<number | string>();
+  readonly loading = input(false);
   readonly icon = input('pi pi-chart-bar');
   readonly hint = input<string>();
   readonly link = input<string | unknown[]>('.');

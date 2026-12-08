@@ -74,20 +74,24 @@
   @if (!offline.conectada()) {
     <p class="mt-3 text-sm text-bone-600" role="status">Sin conexión. Se muestran las órdenes disponibles en esta sesión.</p>
   }
-  @if (historial.isLoading()) {
-    <p class="mt-4 text-sm text-bone-600" role="status">Cargando historial de órdenes…</p>
-  } @else if (historial.error() && offline.conectada()) {
+  @if (!historial.isLoading() && historial.error() && offline.conectada()) {
     <div class="surface-card mt-4 flex flex-wrap items-center gap-3 p-4">
       <p role="alert">No se pudo cargar el historial de órdenes.</p>
       <button type="button" class="min-h-11 px-3 font-semibold underline" (click)="historial.reload()">Reintentar</button>
     </div>
   } @else {
-  <p class="sr-only" aria-live="polite">{{ total() }} órdenes encontradas</p>
+  <p class="sr-only" role="status">
+    @if (historial.isLoading()) {
+      Cargando historial de órdenes…
+    } @else {
+      {{ total() }} órdenes encontradas
+    }
+  </p>
 
   <!-- Escritorio -->
-  <div class="surface-card mt-4 hidden overflow-x-auto md:block">
+  <div class="surface-card mt-4 hidden overflow-x-auto md:block" [attr.aria-busy]="historial.isLoading()">
     <p-table
-      [value]="filas()"
+      [value]="historial.isLoading() ? [] : filas()"
       dataKey="id"
       [tableStyle]="{ 'min-width': '52rem' }"
     >
@@ -133,17 +137,53 @@
         </tr>
       </ng-template>
       <ng-template #emptymessage>
-        <tr>
-          <td colspan="5">
-            <ml-empty-state icon="pi pi-search" title="Sin órdenes" description="Prueba con otro filtro o término de búsqueda." />
-          </td>
-        </tr>
+        @if (historial.isLoading()) {
+          @for (fila of filasEsqueleto(); track fila) {
+            <tr class="h-16" aria-hidden="true" data-order-skeleton>
+              <td><p-skeleton width="5.5rem" height="0.875rem" /></td>
+              <td>
+                <p-skeleton width="8rem" height="1rem" />
+                <p-skeleton width="5rem" height="0.75rem" class="mt-1.5 block" />
+              </td>
+              <td>
+                <p-skeleton width="9rem" height="0.875rem" />
+                <p-skeleton width="6rem" height="0.75rem" class="mt-1.5 block" />
+              </td>
+              <td><p-skeleton width="5rem" height="0.875rem" /></td>
+              <td><p-skeleton width="5rem" height="1.5rem" borderRadius="9999px" /></td>
+            </tr>
+          }
+        } @else {
+          <tr>
+            <td colspan="5">
+              <ml-empty-state icon="pi pi-search" title="Sin órdenes" description="Prueba con otro filtro o término de búsqueda." />
+            </td>
+          </tr>
+        }
       </ng-template>
     </p-table>
   </div>
 
   <!-- Celular -->
-  <ul class="mt-4 grid grid-cols-1 gap-3 md:hidden" role="list">
+  <ul class="mt-4 grid grid-cols-1 gap-3 md:hidden" role="list" [attr.aria-busy]="historial.isLoading()">
+    @if (historial.isLoading()) {
+      @for (fila of filasEsqueleto(); track fila) {
+        <li class="surface-card p-4" aria-hidden="true" data-order-skeleton>
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p-skeleton width="5.5rem" height="1.25rem" />
+              <p-skeleton width="8rem" height="1.5rem" class="mt-0.5 block" />
+            </div>
+            <p-skeleton width="5rem" height="1.5rem" borderRadius="9999px" />
+          </div>
+          <p-skeleton width="65%" height="1.25rem" class="mt-2 block" />
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <p-skeleton width="6rem" height="1rem" />
+            <p-skeleton width="4.5rem" height="1rem" />
+          </div>
+        </li>
+      }
+    } @else {
     @for (o of filas(); track o.id) {
       <li class="min-w-0">
         <a [routerLink]="[o.id]" queryParamsHandling="preserve" class="surface-card block overflow-hidden p-4 active:bg-bone-50">
@@ -166,8 +206,9 @@
         <ml-empty-state icon="pi pi-search" title="Sin órdenes" description="Prueba con otro filtro o término de búsqueda." />
       </li>
     }
+    }
   </ul>
-  @if (total() > 0) {
+  @if (!historial.isLoading() && total() > 0) {
     <nav class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Páginas del historial">
       <label class="flex min-h-11 items-center gap-2">
         Órdenes por página

@@ -20,7 +20,9 @@ describe('Carga del panel de laboratorio', () => {
     const panel: HTMLElement = fixture.nativeElement;
     fixture.detectChanges();
     TestBed.tick();
-    expect(panel.textContent).toContain('Dato pendiente');
+    expect(panel.querySelectorAll('ml-stat-card [data-stat-skeleton]')).toHaveLength(4);
+    expect(panel.querySelector('section[aria-label="Resumen"]')?.getAttribute('aria-busy')).toBe('true');
+    expect(panel.querySelector('.sr-only[role="status"]')?.textContent).toContain('Cargando resumen');
     expect(panel.textContent).not.toContain('Sin pendientes urgentes');
     const ordenesA = http.expectOne(r => r.url === apiUrl('ordenes'));
     const actividadA = http.expectOne(r => r.url === apiUrl('actividad'));
@@ -59,6 +61,7 @@ describe('Carga del panel de laboratorio', () => {
     expect(panel.textContent).toContain('Aún no hay actividad');
     const valores = [...panel.querySelectorAll('ml-stat-card .tabular-nums')].map((el) => el.textContent?.trim());
     expect(valores).toEqual(['130', '0', '0', '0']);
+    expect(panel.querySelector('ml-stat-card [data-stat-skeleton]')).toBeNull();
     http.verify();
   });
 });

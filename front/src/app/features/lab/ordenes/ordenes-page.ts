@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { SelectButtonModule } from 'primeng/selectbutton';
+import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { switchMap, timer } from 'rxjs';
 
@@ -36,7 +37,7 @@ class BusquedaHistorial {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, FormsModule, TableModule, SelectButtonModule, PageHeader, SearchField, StatusBadge, EmptyState],
+  imports: [RouterLink, DatePipe, FormsModule, TableModule, SelectButtonModule, SkeletonModule, PageHeader, SearchField, StatusBadge, EmptyState],
   templateUrl: './ordenes-page.html',
 })
 export default class OrdenesPage {
@@ -79,6 +80,7 @@ export default class OrdenesPage {
     return Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : 1;
   });
   protected readonly porPagina = computed(() => [10, 25, 50].includes(Number(this.limite())) ? Number(this.limite()) : 10);
+  protected readonly filasEsqueleto = computed(() => Array.from({ length: this.porPagina() }, (_, i) => i));
   private readonly revision = signal(0);
   private readonly sucursal = computed(() => this.session.lab()?.sucursalId);
 

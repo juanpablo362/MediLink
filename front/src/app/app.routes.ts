@@ -27,6 +27,7 @@ export const routes: Routes = [
       {
         path: 'ordenes',
         title: 'Órdenes · MediLink',
+        data: { preloadOffline: true },
         loadComponent: () => import('./features/lab/ordenes/ordenes-page'),
       },
       {

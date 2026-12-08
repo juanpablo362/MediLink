@@ -1,6 +1,6 @@
 # MediLink
 
-Plataforma para laboratorios clínicos: pacientes, órdenes, resultados PDF/DICOM y consulta por médicos o enlaces de paciente.
+Plataforma para laboratorios clínicos: pacientes, órdenes, resultados PDF/DICOM y consulta por médicos o enlaces de paciente. El portal de laboratorio se puede instalar como PWA y guarda órdenes localmente para sincronizarlas al recuperar conexión.
 
 | Componente | Directorio | Tecnología |
 |---|---|---|

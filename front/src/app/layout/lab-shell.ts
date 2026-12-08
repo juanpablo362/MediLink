@@ -12,6 +12,7 @@ import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { SessionService } from '@core/auth/session.service';
+import { OfflineOrdersService } from '@core/offline/offline-orders.service';
 import { iniciales } from '@core/util/format';
 import { Logo } from '@shared/ui/logo';
 
@@ -42,6 +43,7 @@ interface NavItem {
 })
 export default class LabShell {
   protected readonly session = inject(SessionService);
+  protected readonly offline = inject(OfflineOrdersService);
   private readonly router = inject(Router);
   private readonly toast = inject(MessageService);
 

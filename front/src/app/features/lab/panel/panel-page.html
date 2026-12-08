@@ -11,6 +11,13 @@
   </a>
 </header>
 
+@if (offline.pendientes().length) {
+  <div class="mt-4 flex items-center gap-3 rounded-xl border border-wait-600/25 bg-wait-50 px-4 py-3 text-sm text-wait-700" role="status">
+    <i class="pi pi-sync" aria-hidden="true"></i>
+    <span><strong>{{ offline.pendientes().length }} órdenes</strong> guardadas en este dispositivo. Se enviarán al recuperar la conexión.</span>
+  </div>
+}
+
 <section class="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:gap-4 xl:grid-cols-4" aria-label="Resumen">
   <ml-stat-card
     label="En proceso"

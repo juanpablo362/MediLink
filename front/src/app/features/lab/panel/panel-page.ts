@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { MockApiService } from '@core/api/mock-api.service';
 import { OrdenesVistaService } from '@core/api/ordenes-vista.service';
 import { SessionService } from '@core/auth/session.service';
+import { OfflineOrdersService } from '@core/offline/offline-orders.service';
 import { ActividadTipo } from '@core/models';
 import { folio, mismoDia, nombreCompleto } from '@core/util/format';
 import { EmptyState } from '@shared/ui/empty-state';
@@ -19,6 +20,7 @@ import { injectOrdenesSucursal } from '../ordenes/ordenes-sucursal';
 })
 export default class PanelPage {
   protected readonly session = inject(SessionService);
+  protected readonly offline = inject(OfflineOrdersService);
   protected readonly vista = inject(OrdenesVistaService);
   private readonly api = inject(MockApiService);
   private readonly ordenes = injectOrdenesSucursal();

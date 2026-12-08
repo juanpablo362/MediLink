@@ -19,6 +19,15 @@ El portal médico está conectado al [backend .NET 10](../back/README.md): valid
 - **Catálogos:** pacientes, médicos y estudios.
 - **Administración** (solo administradores): usuarios, sucursales y datos de la institución.
 
+### Uso como PWA y captura sin conexión
+
+- La app se puede instalar desde un navegador compatible cuando se sirve por HTTPS (localhost también funciona para desarrollo).
+- El service worker guarda la interfaz para abrirla sin red. Los catálogos de pacientes, médicos y estudios se guardan en IndexedDB al cargarlos en línea y quedan separados por cuenta y sucursal.
+- Si no hay conexión, una orden se guarda localmente y aparece como **Pendiente de sincronización** en el panel y en el indicador superior. La pantalla **Órdenes** sigue accesible y muestra las órdenes ya confirmadas por el servidor, también desde los datos disponibles en el dispositivo. Las órdenes pendientes no se mezclan con esa lista; aparecen ahí después de sincronizarse y recibir su folio. Al recuperar la conexión con el portal abierto, o al volver a abrirlo e iniciar sesión con la misma cuenta, la orden pendiente se envía a la API y cambia a **En proceso** cuando el servidor confirma el alta y asigna el folio.
+- Se necesita iniciar sesión antes de desconectarse y cargar los catálogos al menos una vez. La sincronización ocurre con la app abierta o al abrirla; el navegador no garantiza ejecución en segundo plano.
+- Las órdenes y catálogos offline permanecen en el almacenamiento de ese navegador, incluso al cerrar sesión. Usa equipos controlados por el laboratorio y borra sus datos locales desde la configuración del navegador al retirar un dispositivo.
+- `npm start` no activa el service worker. Para preparar una versión PWA, ejecuta `npm run build` y sirve `dist/medilink-web/browser` desde HTTPS o localhost.
+
 ### Médico
 
 Lista paginada de las órdenes que solicitó, con búsqueda por paciente, folio o estudio y filtros por fechas y estado. Los datos se consultan en el servidor. Permite ver PDF en el navegador mediante PDF.js, navegar sus páginas y descargar todos los adjuntos PDF/DICOM de cada estudio. Los DICOM se entregan como archivos originales para abrirlos en un visor externo; el portal médico no utiliza las imágenes simuladas del visor de demostración.

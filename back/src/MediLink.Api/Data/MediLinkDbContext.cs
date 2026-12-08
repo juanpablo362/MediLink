@@ -50,6 +50,8 @@ public abstract class MediLinkDbContext(DbContextOptions options) : DbContext(op
         b.Entity<Institucion>().Property(x => x.Id).ValueGeneratedNever();
         b.Entity<Consecutivo>().Property(x => x.Id).ValueGeneratedNever();
         b.Entity<Orden>().HasIndex(x => x.Folio).IsUnique();
+        b.Entity<Orden>().Property(x => x.ClaveCliente).HasMaxLength(36);
+        b.Entity<Orden>().HasIndex(x => x.ClaveCliente).IsUnique();
         b.Entity<Orden>().HasIndex(x => new { x.SucursalId, x.Estado, x.FechaEntrega });
         b.Entity<Orden>().HasIndex(x => x.MedicoId);
         b.Entity<Orden>().Property(x => x.Revision).IsConcurrencyToken();

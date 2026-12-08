@@ -91,6 +91,16 @@ Los DTO de entrada están en `src/MediLink.Api/Contracts/Requests.cs`. La creaci
 - JWT vence a los 30 minutos; no hay refresh token. Cerrar sesión revoca todos los tokens de esa cuenta. Desactivar o editar una cuenta también invalida sus sesiones. Roles y asignaciones se comprueban en el servidor.
 - Errores con `ProblemDetails`: 400 validación, 401 acceso inválido, 403 permisos, 404 recurso fuera del alcance o inexistente, 409 conflicto de estado/concurrencia/unicidad, 410 enlace vencido/revocado, 413 tamaño, 429 límite de peticiones. Ante un 409 de concurrencia, recarga los datos antes de reintentar.
 
+La creación de órdenes admite `claveCliente` (UUID opcional) para reintentos idempotentes desde la cola offline de la PWA. La columna tiene un índice único; al repetir una solicitud ya aceptada, la API devuelve la orden existente en lugar de crear otra.
+
+La migración `OfflineOrderIdempotency` agrega esta columna e índice en SQLite y PostgreSQL. Antes de usar la sincronización offline con Neon, aplica las migraciones con la conexión PostgreSQL configurada para el proyecto, desde `back/`:
+
+```powershell
+dotnet run --project src/MediLink.Api --no-launch-profile -- --migrate
+```
+
+Este comando actualiza el esquema de la base seleccionada por `Database__Provider`; no lo ejecutes apuntando a otra base.
+
 ## Conexión posterior a Neon / PostgreSQL
 
 El proveedor Npgsql y las migraciones PostgreSQL ya están incluidos. Esta entrega no crea ni modifica una base de Neon.

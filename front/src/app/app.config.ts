@@ -6,12 +6,9 @@ import {
   DEFAULT_CURRENCY_CODE,
   LOCALE_ID,
   provideBrowserGlobalErrorListeners,
+  isDevMode,
 } from '@angular/core';
-import {
-  provideRouter,
-  withComponentInputBinding,
-  withInMemoryScrolling,
-} from '@angular/router';
+import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withPreloading } from '@angular/router';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 
@@ -20,7 +17,9 @@ import { authInterceptor } from '@core/auth/auth.interceptor';
 import { PRIMENG_ES } from '@core/i18n/primeng-es';
 import { MediLinkPreset } from '@core/theme/medilink-preset';
 import { apiAuthInterceptor } from '@core/auth/api-auth.interceptor';
+import { OfflineRoutePreloadingStrategy } from '@core/offline/offline-route-preloading.strategy';
 import { routes } from './app.routes';
+import { provideServiceWorker } from '@angular/service-worker';
 
 registerLocaleData(localeEsMx, 'es-MX');
 
@@ -32,6 +31,7 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       withInMemoryScrolling({ scrollPositionRestoration: 'top' }),
+      withPreloading(OfflineRoutePreloadingStrategy),
     ),
     { provide: LOCALE_ID, useValue: 'es-MX' },
     { provide: DEFAULT_CURRENCY_CODE, useValue: 'MXN' },
@@ -50,5 +50,9 @@ export const appConfig: ApplicationConfig = {
     }),
     MessageService,
     ConfirmationService,
+    provideServiceWorker('ngsw-worker.js', {
+      enabled: !isDevMode(),
+      registrationStrategy: 'registerWhenStable:30000',
+    }),
   ],
 };

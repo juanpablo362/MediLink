@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { TableModule } from 'primeng/table';
 
 import { EstadoOrden } from '@core/models';
+import { OfflineOrdersService } from '@core/offline/offline-orders.service';
 import { coincide, folio, nombreCompleto } from '@core/util/format';
 import { EmptyState } from '@shared/ui/empty-state';
 import { PageHeader } from '@shared/ui/page-header';
@@ -25,13 +26,13 @@ export default class OrdenesPage {
   readonly estado = input<string>();
 
   private readonly ordenes = injectOrdenesSucursal();
+  protected readonly offline = inject(OfflineOrdersService);
 
   protected readonly filtro = signal<Filtro>('todas');
   protected readonly consulta = signal('');
   protected readonly limiteMovil = signal(10);
   protected readonly fmtFolio = folio;
   protected readonly nombre = nombreCompleto;
-
   protected readonly opciones = computed(() => {
     const os = this.ordenes();
     const abiertas = os.filter((o) => o.estado === 'abierta').length;
@@ -71,4 +72,5 @@ export default class OrdenesPage {
   protected resumenEstudios(o: { estudiosDetalle: { nombre: string }[] }): string {
     return o.estudiosDetalle.map((e) => e.nombre).join(', ');
   }
+
 }

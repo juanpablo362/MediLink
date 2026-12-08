@@ -99,7 +99,7 @@ export class ShareLinkDialog {
     this.enviando.set(true);
     try {
       await this.api.enviarCorreo(enlace);
-      this.toast.add({ severity: 'success', summary: 'Correo aceptado', detail: 'Brevo aceptó el correo para su entrega.' });
+      this.toast.add({ severity: 'success', summary: 'Correo enviado' });
     } catch (err) {
       this.toast.add({
         severity: 'error',

@@ -66,11 +66,10 @@ export default class LabShell {
     { label: 'Configuración', icon: 'pi pi-cog', link: '/lab/configuracion' },
   ];
 
-  protected readonly movil = this.principal.slice(0, 4);
-  protected readonly masMovil = computed(() => [
-    this.principal[4]!,
-    ...(this.session.esAdmin() ? this.admin : []),
-  ]);
+  protected readonly movil = computed(() =>
+    this.session.esAdmin() ? this.principal.slice(0, -1) : this.principal,
+  );
+  protected readonly masMovil = [...this.principal.slice(-1), ...this.admin];
 
   private readonly url = toSignal(
     this.router.events.pipe(

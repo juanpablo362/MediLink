@@ -143,7 +143,7 @@
   aria-label="Navegación principal"
 >
   <ul class="grid grid-cols-5" role="list">
-    @for (item of movil; track item.link) {
+    @for (item of movil(); track item.link) {
       <li>
         <a
           [routerLink]="item.link"
@@ -158,17 +158,19 @@
         </a>
       </li>
     }
-    <li>
-      <button
-        type="button"
-        class="flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-bone-500"
-        (click)="masAbierto.set(true)"
-        aria-haspopup="dialog"
-      >
-        <i class="pi pi-bars text-lg" aria-hidden="true"></i>
-        Más
-      </button>
-    </li>
+    @if (session.esAdmin()) {
+      <li>
+        <button
+          type="button"
+          class="flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-bone-500"
+          (click)="masAbierto.set(true)"
+          aria-haspopup="dialog"
+        >
+          <i class="pi pi-bars text-lg" aria-hidden="true"></i>
+          Más
+        </button>
+      </li>
+    }
   </ul>
 </nav>
 
@@ -182,21 +184,23 @@
   </a>
 }
 
-<p-drawer [(visible)]="masAbierto" position="bottom" header="Más opciones" styleClass="!h-auto rounded-t-2xl">
-  <ul class="grid gap-1 pb-4" role="list">
-    @for (item of masMovil(); track item.link) {
-      <li>
-        <a
-          [routerLink]="item.link"
-          (click)="masAbierto.set(false)"
-          class="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-bone-800 hover:bg-bone-100"
-        >
-          <i [class]="item.icon" class="text-bone-500" aria-hidden="true"></i>{{ item.label }}
-        </a>
-      </li>
-    }
-  </ul>
-</p-drawer>
+@if (session.esAdmin()) {
+  <p-drawer [(visible)]="masAbierto" position="bottom" header="Más opciones" styleClass="!h-auto rounded-t-2xl">
+    <ul class="grid gap-1 pb-4" role="list">
+      @for (item of masMovil; track item.link) {
+        <li>
+          <a
+            [routerLink]="item.link"
+            (click)="masAbierto.set(false)"
+            class="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-bone-800 hover:bg-bone-100"
+          >
+            <i [class]="item.icon" class="text-bone-500" aria-hidden="true"></i>{{ item.label }}
+          </a>
+        </li>
+      }
+    </ul>
+  </p-drawer>
+}
 <p-toast key="orden-sincronizada" position="top-right" [breakpoints]="{ '640px': { width: '100%', right: '0', left: '0' } }">
   <ng-template #message let-mensaje>
     <div>

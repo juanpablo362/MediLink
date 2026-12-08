@@ -12,16 +12,17 @@
 </header>
 
 @if (offline.pendientes().length) {
-  <div class="mt-4 flex items-center gap-3 rounded-xl border border-wait-600/25 bg-wait-50 px-4 py-3 text-sm text-wait-700" role="status">
+  <div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-wait-600/25 bg-wait-50 px-4 py-3 text-sm text-wait-700">
     <i class="pi pi-sync" aria-hidden="true"></i>
-    <span><strong>{{ offline.pendientes().length }} órdenes</strong> guardadas en este dispositivo. Se enviarán al recuperar la conexión.</span>
+    <span><strong>{{ offline.pendientes().length }} órdenes</strong> guardadas en este dispositivo.</span>
+    <a routerLink="/lab/ordenes" class="font-semibold underline underline-offset-2">Revisar pendientes</a>
   </div>
 }
 
 <section class="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:gap-4 xl:grid-cols-4" aria-label="Resumen">
   <ml-stat-card
     label="En proceso"
-    [value]="abiertas().length"
+    [value]="valorResumen(abiertas().length)"
     icon="pi pi-clock"
     hint="Órdenes esperando resultados"
     link="/lab/ordenes"
@@ -29,7 +30,7 @@
   />
   <ml-stat-card
     label="Atrasadas"
-    [value]="atrasadas().length"
+    [value]="valorResumen(atrasadas().length)"
     icon="pi pi-exclamation-triangle"
     tone="coral"
     hint="Pasaron su fecha de entrega"
@@ -38,7 +39,7 @@
   />
   <ml-stat-card
     label="Se entregan hoy"
-    [value]="entreganHoy().length"
+    [value]="valorResumen(entreganHoy().length)"
     icon="pi pi-calendar"
     hint="Con fecha de entrega para hoy"
     link="/lab/ordenes"
@@ -46,7 +47,7 @@
   />
   <ml-stat-card
     label="Listas esta semana"
-    [value]="cerradasSemana().length"
+    [value]="valorResumen(cerradasSemana().length)"
     icon="pi pi-check-circle"
     tone="ok"
     hint="Resultados disponibles"
@@ -64,6 +65,8 @@
       </div>
       <a routerLink="/lab/ordenes" class="shrink-0 text-sm font-semibold text-ink-700 hover:text-ink-900">Ver todas</a>
     </div>
+    <ml-carga-laboratorio [recursos]="['ordenes']" etiqueta="las órdenes">
+    <ng-template>
     @if (prioridad().length) {
       <ul role="list" class="divide-y divide-bone-100">
         @for (o of prioridad(); track o.id) {
@@ -88,12 +91,16 @@
     } @else {
       <ml-empty-state icon="pi pi-check" title="Sin pendientes urgentes" description="No hay órdenes atrasadas ni entregas para hoy." />
     }
+    </ng-template>
+    </ml-carga-laboratorio>
   </section>
 
   <section class="surface-card overflow-hidden" aria-labelledby="actividad-titulo">
     <div class="border-b border-bone-200 px-4 py-3 sm:px-5 sm:py-4">
       <h2 id="actividad-titulo" class="text-base font-semibold">Actividad reciente</h2>
     </div>
+    <ml-carga-laboratorio [recursos]="['actividad', 'ordenes']" etiqueta="la actividad">
+    <ng-template>
     <ol class="relative px-4 py-3 sm:px-5 sm:py-4" role="list">
       @for (a of actividad(); track a.id; let last = $last) {
         <li class="relative flex gap-3 pb-4 sm:pb-5" [class.pb-0]="last">
@@ -117,5 +124,7 @@
         <li class="text-sm text-bone-500">Aún no hay actividad.</li>
       }
     </ol>
+    </ng-template>
+    </ml-carga-laboratorio>
   </section>
 </div>

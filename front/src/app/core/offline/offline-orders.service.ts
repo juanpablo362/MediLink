@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { firstValueFrom, Subject } from 'rxjs';
 
 import { environment } from '@env/environment';
@@ -8,6 +8,10 @@ import { SessionService } from '@core/auth/session.service';
 
 export type CatalogoOffline = 'pacientes' | 'medicos' | 'estudios';
 export type EstadoOffline = 'pendiente' | 'sincronizando' | 'error';
+export type ResultadoOrden =
+  | { tipo: 'registrada'; orden: Orden }
+  | { tipo: 'pendiente' }
+  | { tipo: 'error'; mensaje: string };
 
 export interface OrdenOffline {
   id: string;
@@ -32,6 +36,7 @@ interface CatalogoGuardado {
 
 const DB_NAME = 'medilink-offline';
 const DB_VERSION = 1;
+const DEMORA_REINTENTO_MS = 15_000;
 
 @Injectable({ providedIn: 'root' })
 export class OfflineOrdersService {
@@ -41,10 +46,21 @@ export class OfflineOrdersService {
   private readonly _conectada = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
   private readonly _sincronizadas = new Subject<Orden>();
   private dbPromise?: Promise<IDBDatabase>;
-  private cargandoUsuario = '';
-  private readonly sincronizando = new Set<string>();
+  private revisionLista = 0;
+  private temporizador?: ReturnType<typeof setTimeout>;
+  private readonly lotesActivos = new Set<string>();
+  private readonly enviando = signal(new Set<string>());
+  private readonly ambito = computed(() => {
+    const sesion = this.session.lab();
+    return sesion ? [sesion.usuarioId, sesion.sucursalId] as const : null;
+  }, { equal: (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1] });
 
-  readonly pendientes = this._pendientes.asReadonly();
+  readonly pendientes = computed(() => {
+    const enviando = this.enviando();
+    return this._pendientes()
+      .filter((orden) => this.enAmbito(orden))
+      .map((orden) => enviando.has(orden.id) ? { ...orden, estado: 'sincronizando' as const } : orden);
+  });
   readonly conectada = this._conectada.asReadonly();
   readonly sincronizadas$ = this._sincronizadas.asObservable();
 
@@ -52,22 +68,15 @@ export class OfflineOrdersService {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
         this._conectada.set(true);
-        void this.sincronizarPendientes().catch(() => {});
+        this.iniciarSincronizacion();
       });
       window.addEventListener('offline', () => this._conectada.set(false));
     }
 
     effect(() => {
-      const sesion = this.session.lab();
-      if (!sesion) {
-        this.cargandoUsuario = '';
-        this._pendientes.set([]);
-        return;
-      }
-      const llave = `${sesion.usuarioId}|${sesion.sucursalId}`;
-      if (llave === this.cargandoUsuario) return;
-      this.cargandoUsuario = llave;
-      void this.cargarYSincronizar(sesion.usuarioId, sesion.sucursalId).catch(() => {});
+      this.ambito();
+      this._pendientes.set([]);
+      void this.recargarPendientes().then(() => this.iniciarSincronizacion()).catch(() => {});
     });
   }
 
@@ -93,106 +102,157 @@ export class OfflineOrdersService {
     return (entrada?.datos as T[] | undefined) ?? null;
   }
 
-  async encolar(orden: OrdenOffline): Promise<void> {
-    const db = await this.abrirDb();
-    const tx = db.transaction('ordenes', 'readwrite');
-    tx.objectStore('ordenes').put(orden);
-    await transaccionTerminada(tx);
-    await this.recargarPendientes();
+  async registrar(orden: OrdenOffline, editar = false): Promise<ResultadoOrden> {
+    if (!this.enAmbito(orden)) throw new Error('La orden pertenece a otra sesión o sucursal.');
+    if (!editar) return this.enviar(orden, false);
+
+    const respuesta = await this.conBloqueo(orden.id, async () => {
+      const guardada = await this.leerOrden(orden.id);
+      if (!guardada || guardada.estado !== 'error' || !this.enAmbito(guardada)) return;
+      await this.guardarEstado(orden);
+      return this.enviar(orden, true);
+    });
+    if (!respuesta) {
+      await this.recargarPendientes();
+      throw new Error('La orden ya no está disponible para editar. Revisa la lista de órdenes.');
+    }
+    return respuesta;
   }
 
   async reintentar(id: string): Promise<void> {
-    const orden = this._pendientes().find((x) => x.id === id);
-    if (!orden || !this._conectada()) return;
-    const lista = { ...orden, estado: 'pendiente' as const, error: undefined };
-    await this.guardarEstado(lista);
-    await this.enviar(lista);
-  }
-
-  async descartar(id: string): Promise<void> {
-    const db = await this.abrirDb();
-    const tx = db.transaction('ordenes', 'readwrite');
-    tx.objectStore('ordenes').delete(id);
-    await transaccionTerminada(tx);
+    if (!this.conectada()) return;
+    await this.conBloqueo(id, async () => {
+      const orden = await this.leerOrden(id);
+      if (orden && this.conectada() && this.enAmbito(orden)) await this.enviar(orden, true);
+    });
     await this.recargarPendientes();
   }
 
-  private async cargarYSincronizar(usuarioId: string, sucursalId: string): Promise<void> {
-    await this.recargarPendientes(usuarioId, sucursalId);
-    if (this._conectada()) await this.sincronizarPendientes();
-  }
-
-  private async recargarPendientes(usuarioId?: string, sucursalId?: string): Promise<void> {
-    const sesion = this.session.lab();
-    const usuario = usuarioId ?? sesion?.usuarioId;
-    const sucursal = sucursalId ?? sesion?.sucursalId;
-    if (!usuario || !sucursal) {
-      this._pendientes.set([]);
-      return;
-    }
+  private async recargarPendientes(): Promise<OrdenOffline[]> {
+    const revision = ++this.revisionLista;
+    const ambito = this.ambito();
+    if (!ambito) return [];
     const db = await this.abrirDb();
     const tx = db.transaction('ordenes', 'readonly');
     const porSucursal = tx.objectStore('ordenes').index('porUsuarioSucursal');
-    const registros = (await resultado(porSucursal.getAll(IDBKeyRange.only([usuario, sucursal])))) as OrdenOffline[];
+    const registros = await resultado<OrdenOffline[]>(porSucursal.getAll(IDBKeyRange.only([...ambito])));
     await transaccionTerminada(tx);
-    this._pendientes.set(registros.map((x) => (x.estado === 'sincronizando' ? { ...x, estado: 'pendiente' } : x)));
+    const lista = registros
+      .map((orden) => orden.estado === 'sincronizando' ? { ...orden, estado: 'pendiente' as const } : orden)
+      .sort((a, b) => a.creado.localeCompare(b.creado));
+    if (revision === this.revisionLista && ambito === this.ambito()) this._pendientes.set(lista);
+    return lista;
+  }
+
+  private enAmbito(orden: OrdenOffline): boolean {
+    const ambito = this.ambito();
+    return orden.usuarioId === ambito?.[0] && orden.sucursalId === ambito?.[1];
+  }
+
+  private iniciarSincronizacion(): void {
+    clearTimeout(this.temporizador);
+    this.temporizador = undefined;
+    void this.sincronizarPendientes().catch(() => {});
+  }
+
+  private programarReintento(): void {
+    if (!this.conectada() || this.temporizador !== undefined) return;
+    this.temporizador = setTimeout(() => this.iniciarSincronizacion(), DEMORA_REINTENTO_MS);
   }
 
   private async sincronizarPendientes(): Promise<void> {
-    if (!this._conectada()) return;
-    const sesion = this.session.lab();
-    if (!sesion) return;
-    const llaveSesion = `${sesion.usuarioId}|${sesion.sucursalId}`;
-    if (this.sincronizando.has(llaveSesion)) return;
-    this.sincronizando.add(llaveSesion);
+    const ambito = this.ambito();
+    if (!ambito || !this.conectada()) return;
+    const llave = JSON.stringify(ambito);
+    if (this.lotesActivos.has(llave)) return;
+    this.lotesActivos.add(llave);
     try {
-      await this.recargarPendientes(sesion.usuarioId, sesion.sucursalId);
-      for (const orden of this._pendientes()) {
-        if (orden.estado !== 'pendiente' || !this._conectada()) continue;
-        const resultado = await this.enviar(orden);
-        if (resultado === 'transitorio') break;
+      for (const pendiente of await this.recargarPendientes()) {
+        if (!this.enAmbito(pendiente) || !this.conectada()) break;
+        if (pendiente.estado !== 'pendiente') continue;
+        const envio = await this.conBloqueo(pendiente.id, async () => {
+          const orden = await this.leerOrden(pendiente.id);
+          if (orden && orden.estado !== 'error' && this.enAmbito(orden) && this.conectada()) {
+            return this.enviar(orden, true);
+          }
+          return undefined;
+        });
+        if (envio?.tipo === 'pendiente') break;
       }
+      if (ambito === this.ambito()) await this.recargarPendientes();
     } finally {
-      this.sincronizando.delete(llaveSesion);
+      this.lotesActivos.delete(llave);
+      if (this.pendientes().some((orden) => orden.estado === 'pendiente')) this.programarReintento();
     }
   }
 
-  private async enviar(orden: OrdenOffline): Promise<'ok' | 'transitorio' | 'error'> {
-    const enviando = { ...orden, estado: 'sincronizando' as const, error: undefined };
-    await this.guardarEstado(enviando);
+  private async conBloqueo<T>(id: string, tarea: () => Promise<T>): Promise<T | undefined> {
+    if (this.enviando().has(id)) return;
+    this.enviando.update((ids) => new Set([...ids, id]));
     try {
-      const registrada = await this.enviarAlServidor(orden);
-      await this.descartar(orden.id);
-      this._sincronizadas.next(registrada);
-      return 'ok';
-    } catch (error) {
-      const estadoHttp = error instanceof HttpErrorResponse ? error.status : -1;
-      const transitorio = estadoHttp === 0 || estadoHttp === 408 || estadoHttp === 429 || estadoHttp >= 500 || !this._conectada();
-      const actualizado: OrdenOffline = {
-        ...orden,
-        estado: transitorio ? 'pendiente' : 'error',
-        error: transitorio ? undefined : mensajeError(error),
-      };
-      await this.guardarEstado(actualizado);
-      if (transitorio && this._conectada() && typeof window !== 'undefined') {
-        window.setTimeout(() => void this.sincronizarPendientes(), 15_000);
-      }
-      return transitorio ? 'transitorio' : 'error';
+      // Volver a leer la orden bajo el bloqueo evita reenviar cambios obsoletos de otra pestaña.
+      const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+      return await (locks ? locks.request(`medilink-orden:${id}`, tarea) : tarea());
+    } finally {
+      this.enviando.update((ids) => {
+        const siguientes = new Set(ids);
+        siguientes.delete(id);
+        return siguientes;
+      });
     }
+  }
+
+  private async leerOrden(id: string): Promise<OrdenOffline | undefined> {
+    const db = await this.abrirDb();
+    return resultado(db.transaction('ordenes', 'readonly').objectStore('ordenes').get(id));
+  }
+
+  private async enviar(orden: OrdenOffline, enCola: boolean): Promise<ResultadoOrden> {
+    if (!this.conectada() || !this.enAmbito(orden)) {
+      await this.guardarEstado({ ...orden, estado: 'pendiente', error: undefined });
+      this.programarReintento();
+      return { tipo: 'pendiente' };
+    }
+
+    let registrada: Orden;
+    try {
+      registrada = await this.enviarAlServidor(orden);
+    } catch (error) {
+      const status = error instanceof HttpErrorResponse ? error.status : -1;
+      if (status === 0 || status === 408 || status === 429 || status >= 500) {
+        await this.guardarEstado({ ...orden, estado: 'pendiente', error: undefined });
+        this.programarReintento();
+        return { tipo: 'pendiente' };
+      }
+      const mensaje = mensajeError(error);
+      await this.guardarEstado({ ...orden, estado: 'error', error: mensaje });
+      return { tipo: 'error', mensaje };
+    }
+
+    if (enCola) {
+      const db = await this.abrirDb();
+      const tx = db.transaction('ordenes', 'readwrite');
+      tx.objectStore('ordenes').delete(orden.id);
+      await transaccionTerminada(tx);
+      await this.recargarPendientes();
+      if (this.enAmbito(orden)) this._sincronizadas.next(registrada);
+    }
+    return { tipo: 'registrada', orden: registrada };
   }
 
   private async enviarAlServidor(orden: OrdenOffline): Promise<Orden> {
     const solicitud = {
       ...orden.datos,
+      notas: orden.datos.notas ?? '',
       sucursalId: orden.sucursalId,
       claveCliente: orden.claveCliente,
     };
     try {
-      return await firstValueFrom(this.http.post<Orden>(`${environment.apiUrl}/ordenes`, solicitud));
+      return await firstValueFrom(this.http.post<Orden>(`${environment.apiUrl}/ordenes`, solicitud, { timeout: 15000 }));
     } catch (error) {
       // Another open tab may have completed this same idempotent request moments earlier.
-      if (error instanceof HttpErrorResponse && error.status === 409) {
-        return firstValueFrom(this.http.post<Orden>(`${environment.apiUrl}/ordenes`, solicitud));
+      if (error instanceof HttpErrorResponse && error.status === 409 && this.enAmbito(orden) && this.conectada()) {
+        return firstValueFrom(this.http.post<Orden>(`${environment.apiUrl}/ordenes`, solicitud, { timeout: 15000 }));
       }
       throw error;
     }
@@ -203,11 +263,7 @@ export class OfflineOrdersService {
     const tx = db.transaction('ordenes', 'readwrite');
     tx.objectStore('ordenes').put(orden);
     await transaccionTerminada(tx);
-    this._pendientes.update((items) => {
-      const index = items.findIndex((x) => x.id === orden.id);
-      if (index < 0) return [...items, orden];
-      return items.map((x) => (x.id === orden.id ? orden : x));
-    });
+    if (this.enAmbito(orden)) await this.recargarPendientes();
   }
 
   private claveCatalogo(usuarioId: string, sucursalId: string, tipo: CatalogoOffline): string {
@@ -252,10 +308,14 @@ function transaccionTerminada(tx: IDBTransaction): Promise<void> {
 
 function mensajeError(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
-    const body = error.error as { detail?: string; title?: string } | null;
-    if (body?.detail) return body.detail;
+    const body = error.error as { detail?: string; title?: string; errors?: Record<string, string[]> } | null;
     if (error.status === 401) return 'La sesión venció. Vuelve a iniciar sesión y reintenta.';
     if (error.status === 403) return 'La cuenta ya no tiene permiso para crear órdenes.';
+    if (body?.detail) return body.detail;
+    if (body?.errors) {
+      const errores = Object.values(body.errors).flat().join(' ');
+      if (errores) return errores;
+    }
     if (body?.title) return body.title;
   }
   return 'El servidor rechazó la orden. Revisa sus datos antes de reintentar.';

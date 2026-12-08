@@ -1,5 +1,5 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
@@ -45,6 +45,9 @@ type ModoMedico = 'catalogo' | 'externo' | 'ninguno';
   templateUrl: './nueva-orden-page.html',
 })
 export default class NuevaOrdenPage {
+  /** Query param ?editar=<id local> */
+  readonly editar = input<string>();
+
   protected readonly api = inject(MockApiService);
   protected readonly session = inject(SessionService);
   protected readonly offline = inject(OfflineOrdersService);
@@ -83,10 +86,20 @@ export default class NuevaOrdenPage {
   protected readonly medicoExterno = signal('');
   protected readonly seleccion = signal<Set<string>>(new Set());
   protected readonly consultaEstudios = signal('');
-  protected readonly fechaEntrega = signal<Date>(new Date());
+  protected readonly fechaEntrega = signal<Date | null>(new Date());
   private fechaTocada = false;
   protected readonly entrega = signal<FormaEntrega>({ impreso: false, correo: true, whatsapp: false });
   protected readonly notas = signal('');
+  private idCargado?: string;
+  protected readonly ordenEditada = computed(() => {
+    const id = this.editar();
+    return id ? this.offline.pendientes().find((orden) => orden.id === id &&
+      (orden.estado === 'error' || this.creando())) : undefined;
+  });
+  protected readonly estudiosNoDisponibles = computed(() =>
+    (this.ordenEditada()?.estudios ?? []).filter((estudio) =>
+      this.seleccion().has(estudio.id) && !this.api.estudiosPorId().has(estudio.id)),
+  );
 
   protected readonly opcionesPacientes = computed(() =>
     this.api
@@ -133,23 +146,54 @@ export default class NuevaOrdenPage {
       case 1:
         return !!this.paciente();
       case 2:
-        return this.modoMedico() === 'ninguno' || (this.modoMedico() === 'catalogo' ? !!this.medicoId() : !!this.medicoExterno().trim());
+        return this.medicoValido();
       case 3:
-        return this.seleccion().size > 0;
+        return this.estudiosValidos();
       default:
         return true;
     }
   });
-  protected readonly puedeCrear = computed(() => !!this.paciente() && this.seleccion().size > 0 && this.algunaEntrega());
+  private readonly medicoValido = computed(() => {
+    const modo = this.modoMedico();
+    return modo === 'ninguno' || (modo === 'catalogo'
+      ? this.api.medicosPorId().has(this.medicoId() ?? '')
+      : !!this.medicoExterno().trim());
+  });
+  private readonly estudiosValidos = computed(() =>
+    this.seleccion().size > 0 && this.estudiosSeleccionados().length === this.seleccion().size,
+  );
+  protected readonly fechaValida = computed(() => {
+    const fecha = this.fechaEntrega();
+    return !!fecha && fecha.getTime() >= Date.now();
+  });
+  protected readonly puedeCrear = computed(() =>
+    !!this.paciente() && this.medicoValido() && this.estudiosValidos() && this.algunaEntrega() && this.fechaValida(),
+  );
 
   constructor() {
     effect(() => {
       const dias = this.diasMax();
-      if (this.fechaTocada) return;
+      if (this.editar() || this.fechaTocada) return;
       const d = new Date();
       d.setDate(d.getDate() + dias);
       d.setHours(18, 0, 0, 0);
       this.fechaEntrega.set(d);
+    });
+    effect(() => {
+      const orden = this.ordenEditada();
+      if (!orden || this.idCargado === orden.id) return;
+      this.idCargado = orden.id;
+      const datos = orden.datos;
+      this.pacienteId.set(datos.pacienteId);
+      this.modoMedico.set(datos.medicoId ? 'catalogo' : datos.medicoExterno ? 'externo' : 'ninguno');
+      this.medicoId.set(datos.medicoId ?? null);
+      this.medicoExterno.set(datos.medicoExterno ?? '');
+      this.seleccion.set(new Set(datos.estudioIds));
+      this.fechaEntrega.set(new Date(datos.fechaEntrega));
+      this.entrega.set(datos.entrega);
+      this.notas.set(datos.notas ?? '');
+      this.paso.set(1);
+      this.maxPaso.set(4);
     });
   }
 
@@ -160,7 +204,7 @@ export default class NuevaOrdenPage {
     this.maxPaso.update((m) => Math.max(m, siguiente));
   }
 
-  protected elegirFecha(fecha: Date): void {
+  protected elegirFecha(fecha: Date | null): void {
     this.fechaTocada = true;
     this.fechaEntrega.set(fecha);
   }
@@ -179,7 +223,11 @@ export default class NuevaOrdenPage {
   }
 
   protected async crear(): Promise<void> {
-    if (this.creando() || !this.puedeCrear()) return;
+    const sesion = this.session.lab();
+    const editada = this.ordenEditada();
+    const fecha = this.fechaEntrega();
+    if (!sesion || !fecha || fecha.getTime() < Date.now() || this.creando() || !this.puedeCrear() ||
+        (this.editar() && !editada)) return;
     this.creando.set(true);
     const modo = this.modoMedico();
     let resultado: Awaited<ReturnType<MockApiService['crearOrden']>>;
@@ -190,11 +238,12 @@ export default class NuevaOrdenPage {
           medicoId: modo === 'catalogo' ? this.medicoId() : null,
           medicoExterno: modo === 'externo' ? this.medicoExterno().trim() : null,
           estudioIds: [...this.seleccion()],
-          fechaEntrega: this.fechaEntrega().toISOString(),
+          fechaEntrega: fecha.toISOString(),
           entrega: this.entrega(),
           notas: this.notas().trim(),
         },
-        this.session.lab()!.sucursalId,
+        sesion.sucursalId,
+        editada,
       );
     } catch (error) {
       this.toast.add({ severity: 'error', summary: 'No se pudo registrar la orden', detail: (error as Error).message });
@@ -202,9 +251,15 @@ export default class NuevaOrdenPage {
     } finally {
       this.creando.set(false);
     }
-    if (resultado.tipo === 'pendiente') {
-      this.toast.add({ severity: 'info', summary: 'Orden guardada en este dispositivo', detail: 'Se enviará cuando vuelva la conexión.' });
-      void this.router.navigate(['/lab']);
+    const sesionActual = this.session.lab();
+    if (sesionActual?.usuarioId !== sesion.usuarioId || sesionActual.sucursalId !== sesion.sucursalId) return;
+    if (resultado.tipo === 'error') {
+      this.toast.add({ severity: 'warn', summary: 'Orden guardada con error', detail: resultado.mensaje });
+    } else if (resultado.tipo === 'pendiente') {
+      this.toast.add({ severity: 'info', summary: 'Orden guardada en este dispositivo', detail: 'El envío se reintentará automáticamente.' });
+    }
+    if (editada || resultado.tipo !== 'registrada') {
+      void this.router.navigate(['/lab/ordenes']);
       return;
     }
     void this.router.navigate(['/lab/ordenes', resultado.orden.id], { info: { ordenRegistrada: resultado.orden.id } });

@@ -33,6 +33,7 @@ export const routes: Routes = [
       {
         path: 'ordenes/nueva',
         title: 'Nueva orden · MediLink',
+        data: { preloadOffline: true },
         loadComponent: () => import('./features/lab/ordenes/nueva-orden-page'),
       },
       {

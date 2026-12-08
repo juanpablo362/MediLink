@@ -17,7 +17,8 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
     [HttpGet]
     public async Task<Page<OrdenDto>> List([FromQuery(Name = "")] PageQuery page, [FromQuery, StringLength(32)] string? sucursalId,
         [FromQuery, RegularExpression("^(abierta|cerrada)$")] string? estado, [FromQuery] DateTimeOffset? desde,
-        [FromQuery] DateTimeOffset? hasta, CancellationToken ct)
+        [FromQuery] DateTimeOffset? hasta, CancellationToken ct,
+        [FromQuery, RegularExpression("^(folio|entrega)$")] string? ordenar = null, [FromQuery] bool asc = false)
     {
         if (desde > hasta) throw ApiException.Invalid("El inicio del rango debe ser anterior al final.");
         var query = access.Orders().AsNoTracking();
@@ -33,13 +34,22 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         if (!string.IsNullOrWhiteSpace(page.Q))
         {
             var q = page.Q.Trim().ToLowerInvariant();
-            var folio = int.TryParse(q, out var f) ? f : -1;
+            var folio = int.TryParse(q.StartsWith("ml-", StringComparison.Ordinal) ? q[3..] : q, out var f) ? f : -1;
             query = query.Where(x => x.Folio == folio || (x.Paciente.Nombre + " " + x.Paciente.Apellidos).ToLower().Contains(q)
+                || (x.MedicoExterno != null && x.MedicoExterno.ToLower().Contains(q))
+                || db.Medicos.Any(m => m.Id == x.MedicoId && m.Cuenta.Nombre.ToLower().Contains(q))
                 || x.Estudios.Any(e => e.Estudio.Nombre.ToLower().Contains(q) || e.Estudio.Clave.ToLower().Contains(q)));
         }
-        return await query.Include(x => x.Paciente).Include(x => x.Estudios).ThenInclude(x => x.Estudio)
+        var ordered = (ordenar, asc) switch
+        {
+            ("entrega", true) => query.OrderBy(x => x.FechaEntrega).ThenBy(x => x.Folio),
+            ("entrega", false) => query.OrderByDescending(x => x.FechaEntrega).ThenByDescending(x => x.Folio),
+            (_, true) => query.OrderBy(x => x.Folio),
+            _ => query.OrderByDescending(x => x.Folio)
+        };
+        return await ordered.Include(x => x.Paciente).Include(x => x.Estudios).ThenInclude(x => x.Estudio)
             .Include(x => x.Estudios).ThenInclude(x => x.Adjuntos).AsSplitQuery()
-            .OrderByDescending(x => x.Folio).Page(page, Dto.ToDto, ct);
+            .Page(page, Dto.ToDto, ct);
     }
 
     [HttpGet("{id}")]
@@ -175,6 +185,15 @@ public sealed class OrdenesController(MediLinkDbContext db, CurrentAccess access
         var attachment = order.Estudios.Where(x => x.EstudioId == estudioId).SelectMany(x => x.Adjuntos)
             .SingleOrDefault(x => x.Id == adjuntoId) ?? throw ApiException.NotFound();
         return File(await storage.Open(attachment.StorageKey, ct), attachment.Tipo == "pdf" ? "application/pdf" : "application/dicom", attachment.Nombre, enableRangeProcessing: true);
+    }
+
+    [HttpGet("{id}/estudios/{estudioId}/adjuntos/{adjuntoId}/vista-previa"), Authorize(Policy = "Lab")]
+    public async Task<IActionResult> PreviewPdf(string id, string estudioId, string adjuntoId, CancellationToken ct)
+    {
+        var order = await access.Order(id, ct);
+        var attachment = order.Estudios.Where(x => x.EstudioId == estudioId).SelectMany(x => x.Adjuntos)
+            .SingleOrDefault(x => x.Id == adjuntoId && x.Tipo == "pdf") ?? throw ApiException.NotFound();
+        return File(await storage.Open(attachment.StorageKey, ct), "application/pdf", enableRangeProcessing: true);
     }
 
     private void Record(Orden order, string type, string description)

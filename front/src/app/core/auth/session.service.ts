@@ -1,9 +1,10 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import { environment } from '@env/environment';
-import { mensajeApi } from '@core/api/api-error';
+import { apiUrl } from '@core/api/api-url';
+import { TokenApi } from '@core/api/contracts';
 import { MedicoApiService } from '@core/api/medico-api.service';
 import { MedicoSessionService, SesionMedico } from './medico-session.service';
 import { Id, RolUsuario, Sucursal } from '@core/models';
@@ -22,21 +23,8 @@ type SesionLab = {
 export type Sesion = SesionLab | SesionMedico;
 
 export type ResultadoAcceso =
-  | { ok: true; sucursales: Sucursal[] }
+  | { ok: true; tipo: 'lab' | 'medico'; sucursales: Sucursal[] }
   | { ok: false; mensaje: string };
-
-interface TokenDto {
-  accessToken: string;
-  tokenType: string;
-  expira: string;
-  sesion: {
-    id: string;
-    nombre: string;
-    tipo: 'lab' | 'medico';
-    rol: RolUsuario;
-    sucursales: Sucursal[];
-  };
-}
 
 const STORAGE_KEY = 'medilink.sesion';
 
@@ -46,7 +34,7 @@ export class SessionService {
   private readonly medicoApi = inject(MedicoApiService);
   private readonly medicoSession = inject(MedicoSessionService);
   private readonly _sesion = signal<SesionLab | null>(leer());
-  private pendiente: TokenDto | null = null;
+  private pendiente: TokenApi | null = null;
 
   readonly sesion = computed<Sesion | null>(() => this.medicoSession.sesion() ?? this._sesion());
   readonly accessToken = computed(() => this._sesion()?.accessToken ?? null);
@@ -64,17 +52,22 @@ export class SessionService {
     return lab.sucursales.find((s) => s.id === lab.sucursalId) ?? null;
   });
 
-  async accederLaboratorio(usuario: string, contrasena: string): Promise<ResultadoAcceso> {
+  async acceder(usuario: string, contrasena: string): Promise<ResultadoAcceso> {
     try {
       const res = await firstValueFrom(
-        this.http.post<TokenDto>(`${environment.apiUrl}/auth/login`, {
+        this.http.post<TokenApi>(apiUrl('auth/login'), {
           usuario: usuario.trim(),
           contrasena,
-          tipo: 'lab',
-        }),
+        }).pipe(timeout(20_000)),
       );
 
-      const sucursales = res.sesion.sucursales ?? [];
+      if (res.sesion.tipo === 'medico') {
+        this.medicoSession.iniciar(res);
+        this.limpiarSesionLocal();
+        return { ok: true, tipo: 'medico', sucursales: [] };
+      }
+
+      const sucursales = res.sesion.sucursales;
       if (sucursales.length === 0) {
         return { ok: false, mensaje: 'Tu cuenta no tiene sucursales asignadas.' };
       }
@@ -84,7 +77,7 @@ export class SessionService {
       if (sucursales.length === 1) {
         this.elegirSucursal(sucursales[0]!.id);
       }
-      return { ok: true, sucursales };
+      return { ok: true, tipo: 'lab', sucursales };
     } catch (err) {
       return { ok: false, mensaje: extraerMensajeError(err) };
     }
@@ -93,6 +86,7 @@ export class SessionService {
   elegirSucursal(sucursalId: Id): void {
     if (this.pendiente) {
       const { accessToken, expira, sesion } = this.pendiente;
+      if (sesion.rol === 'medico' || !sesion.sucursales.some((s) => s.id === sucursalId)) return;
       this.guardar({
         tipo: 'lab',
         usuarioId: sesion.id,
@@ -124,17 +118,6 @@ export class SessionService {
     else this.limpiarSesionLocal();
   }
 
-  async accederMedico(usuario: string, contrasena: string): Promise<ResultadoAcceso> {
-    try {
-      const response = await firstValueFrom(this.medicoApi.login(usuario, contrasena));
-      this.medicoSession.iniciar(response);
-      this.limpiarSesionLocal();
-      return { ok: true, sucursales: [] };
-    } catch (error) {
-      return { ok: false, mensaje: mensajeApi(error, 'No se pudo iniciar la sesión médica.') };
-    }
-  }
-
   cerrarSesion(): void {
     const medicoToken = this.medicoSession.token();
     if (medicoToken) {
@@ -146,8 +129,12 @@ export class SessionService {
     this.limpiarSesionLocal();
   }
 
-  limpiarSesionLocal(): void {
+  cancelarAcceso(): void {
     this.pendiente = null;
+  }
+
+  limpiarSesionLocal(): void {
+    this.cancelarAcceso();
     this._sesion.set(null);
     borrarSesionGuardada();
   }

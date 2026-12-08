@@ -10,6 +10,5 @@ import { Logo } from '@shared/ui/logo';
   templateUrl: './sesion-cerrada-page.html',
 })
 export default class SesionCerradaPage {
-  readonly perfil = input<string>();
   readonly motivo = input<string>();
 }

@@ -1,22 +1,27 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { MockApiService } from '@core/api/mock-api.service';
 import { OrdenesVistaService } from '@core/api/ordenes-vista.service';
 import { SessionService } from '@core/auth/session.service';
+import { OfflineOrdersService } from '@core/offline/offline-orders.service';
 import { edad, folio, nombreCompleto, tamanoLegible } from '@core/util/format';
 import { EmptyState } from '@shared/ui/empty-state';
 import { FileDropzone } from '@shared/ui/file-dropzone';
+import { PdfPreview } from '@shared/ui/pdf-preview';
 import { ShareLinkDialog } from '@shared/ui/share-link-dialog';
 import { StatusBadge } from '@shared/ui/status-badge';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, CurrencyPipe, ButtonModule, TooltipModule, StatusBadge, FileDropzone, ShareLinkDialog, EmptyState],
+  imports: [RouterLink, DatePipe, CurrencyPipe, ButtonModule, DialogModule, TooltipModule, StatusBadge, FileDropzone, PdfPreview, ShareLinkDialog, EmptyState],
   templateUrl: './orden-detalle-page.html',
   styleUrl: './orden-detalle-page.css',
 })
@@ -26,6 +31,7 @@ export default class OrdenDetallePage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(MockApiService);
   private readonly vista = inject(OrdenesVistaService);
+  private readonly offline = inject(OfflineOrdersService);
   private readonly router = inject(Router);
   private readonly toast = inject(MessageService);
   private readonly confirm = inject(ConfirmationService);
@@ -34,7 +40,34 @@ export default class OrdenDetallePage {
   protected readonly avisoCerrado = signal(false);
   protected readonly mostrarAviso = computed(() => !this.avisoCerrado() && this.infoEntrada?.ordenRegistrada === this.id());
 
-  protected readonly orden = computed(() => this.vista.porId().get(this.id()));
+  protected readonly detalle = rxResource({
+    params: () => {
+      const sucursal = this.session.lab()?.sucursalId;
+      return sucursal && this.offline.conectada() ? { id: this.id(), sucursal } : undefined;
+    },
+    stream: ({ params }) => this.api.cargarOrden(params.id, params.sucursal),
+  });
+  protected readonly orden = computed(() => {
+    const orden = this.vista.porId().get(this.id());
+    return orden && orden.sucursalId === this.session.lab()?.sucursalId && !this.detalle.error() ? orden : undefined;
+  });
+  private readonly seleccionPdf = signal<{ ordenId: string; estudioId: string; adjuntoId: string; nombre: string } | null>(null);
+  protected readonly pdfActivo = computed(() => {
+    const pdf = this.seleccionPdf();
+    return pdf?.ordenId === this.orden()?.id ? pdf : null;
+  });
+  protected readonly pdf = rxResource({
+    params: () => this.pdfActivo() ?? undefined,
+    stream: ({ params }) => this.api.previsualizarPdf(params.ordenId, params.estudioId, params.adjuntoId),
+  });
+  protected readonly errorPdf = computed(() => {
+    const error = this.pdf.error();
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 401 || error.status === 403) return 'Tu cuenta no tiene acceso a este PDF.';
+      if (error.status === 404) return 'El PDF ya no está disponible o no tienes acceso a la orden.';
+    }
+    return 'No se pudo abrir el PDF. Comprueba la conexión e inténtalo de nuevo.';
+  });
   protected readonly completa = computed(() => {
     const o = this.orden();
     return !!o && o.resultadosCargados === o.estudiosDetalle.length;
@@ -48,6 +81,14 @@ export default class OrdenDetallePage {
   protected readonly edadDe = edad;
   protected readonly tamano = tamanoLegible;
   protected readonly sexo = { F: 'Mujer', M: 'Hombre', X: 'Otro' } as const;
+
+  protected verPdf(estudioId: string, adjuntoId: string, nombre: string): void {
+    this.seleccionPdf.set({ ordenId: this.id(), estudioId, adjuntoId, nombre });
+  }
+
+  protected cerrarPdf(): void {
+    this.seleccionPdf.set(null);
+  }
 
   protected async adjuntar(estudioId: string, archivos: File[]): Promise<void> {
     this.subiendo.set(estudioId);
@@ -119,7 +160,7 @@ export default class OrdenDetallePage {
         try {
           await this.api.eliminarOrden(o.id);
           this.toast.add({ severity: 'success', summary: 'Orden eliminada', detail: folio(o.folio) });
-          void this.router.navigateByUrl('/lab/ordenes');
+          void this.router.navigate(['/lab/ordenes'], { queryParamsHandling: 'preserve' });
         } catch (e) {
           this.toast.add({ severity: 'error', summary: 'No se pudo eliminar', detail: (e as Error).message });
         }

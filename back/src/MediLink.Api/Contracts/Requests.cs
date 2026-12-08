@@ -15,7 +15,7 @@ public sealed class LoginRequest
 {
     [Required, StringLength(80)] public string Usuario { get; set; } = "";
     [Required, StringLength(128)] public string Contrasena { get; set; } = "";
-    [Required, RegularExpression("^(lab|medico|paciente)$")] public string Tipo { get; set; } = "lab";
+    [MinLength(1), RegularExpression("^(lab|medico|paciente)$")] public string? Tipo { get; set; }
 }
 
 public sealed class ActivarCuentaPacienteRequest
@@ -106,4 +106,9 @@ public sealed class EnlaceRequest
     [Required, StringLength(32)] public string PacienteId { get; set; } = "";
     [Required, StringLength(32)] public string SucursalId { get; set; } = "";
     [StringLength(32)] public string? OrdenId { get; set; }
+}
+
+public sealed class EnviarEnlaceCorreoRequest
+{
+    [Required, RegularExpression("^[A-Za-z0-9_-]{43}$")] public string Token { get; set; } = "";
 }

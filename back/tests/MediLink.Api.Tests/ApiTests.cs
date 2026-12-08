@@ -16,6 +16,54 @@ namespace MediLink.Api.Tests;
 
 public sealed class ApiTests
 {
+    [Fact]
+    public async Task Email_sends_only_the_existing_patient_link_and_reports_provider_failure()
+    {
+        var brevo = new TestBrevoHandler();
+        using var app = new TestApi(brevo: brevo);
+        using var admin = await app.Login();
+        using var anonymous = app.CreateClient();
+        var branch = await Branch(admin);
+        var patient = await Patient(admin);
+        var study = await Study(admin);
+        var order = await Order(admin, branch.Id, patient.Id, study.Id);
+        await Upload(admin, order, study);
+        await Close(admin, order);
+        var link = await Link(admin, order);
+        var path = $"/api/v1/enlaces/{link.Id}/correo";
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(path, new { link.Token })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync(path, new { token = new string('a', 43) })).StatusCode);
+        Assert.Empty(brevo.Bodies);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync(path, new { link.Token })).StatusCode);
+        using var body = JsonDocument.Parse(Assert.Single(brevo.Bodies));
+        Assert.Equal(patient.Correo, body.RootElement.GetProperty("to")[0].GetProperty("email").GetString());
+        Assert.Contains($"https://portal.example.test/r/{link.Token}", body.RootElement.GetProperty("textContent").GetString());
+        Assert.DoesNotContain(patient.Nombre, Assert.Single(brevo.Bodies));
+        Assert.False(body.RootElement.TryGetProperty("attachment", out _));
+
+        brevo.Status = HttpStatusCode.TooManyRequests;
+        Assert.Equal(HttpStatusCode.BadGateway, (await admin.PostAsJsonAsync(path, new { link.Token })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/enlaces/{link.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync(path, new { link.Token })).StatusCode);
+        Assert.Equal(2, brevo.Bodies.Count);
+    }
+
+    private sealed class TestBrevoHandler : HttpMessageHandler
+    {
+        public List<string> Bodies { get; } = [];
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.Created;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://api.brevo.com/v3/smtp/email", request.RequestUri?.AbsoluteUri);
+            Assert.Equal("test-brevo-key", Assert.Single(request.Headers.GetValues("api-key")));
+            Bodies.Add(await request.Content!.ReadAsStringAsync(ct));
+            return new HttpResponseMessage(Status);
+        }
+    }
+
     private static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF");
 
     [Fact]
@@ -55,6 +103,8 @@ public sealed class ApiTests
         Assert.Equal(HttpStatusCode.Gone, (await anonymous.PostAsJsonAsync(activation, attempt)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/v1/auth/login",
             new { attempt.usuario, contrasena = "incorrecta", tipo = "paciente" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/v1/auth/login",
+            new { attempt.usuario, attempt.contrasena })).StatusCode);
         using var signedIn = await app.Login(attempt.usuario, "paciente");
         var results = await TestApi.Read<ResultadosDto>(await signedIn.GetAsync("/api/v1/resultados/cuenta"), HttpStatusCode.OK);
         Assert.Equal(own.Id, Assert.Single(results.Ordenes).Id);
@@ -129,7 +179,7 @@ public sealed class ApiTests
         Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync("/health/ready")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/v1/pacientes")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsJsonAsync("/api/v1/auth/login", new { usuario = "admin", contrasena = "incorrecta" })).StatusCode);
-        using var admin = await app.Login();
+        using var admin = await app.Login(type: null);
         var me = await TestApi.Read<SesionDto>(await admin.GetAsync("/api/v1/auth/me"), HttpStatusCode.OK);
         Assert.Equal("admin", me.Rol); Assert.Single(me.Sucursales);
         var raw = await admin.GetStringAsync("/api/v1/usuarios");
@@ -174,6 +224,11 @@ public sealed class ApiTests
         var file = await Upload(admin, order, study);
         var url = DownloadUrl(order, study, file);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.GetAsync(url)).StatusCode);
+        using var preview = await admin.GetAsync(UploadUrl(order, study) + $"/{file.Id}/vista-previa");
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        Assert.Equal("application/pdf", preview.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(Pdf, await preview.Content.ReadAsByteArrayAsync());
+        Assert.Equal("no-store", preview.Headers.CacheControl!.ToString());
         var closed = await TestApi.Read<OrdenDto>(await admin.PostAsync($"/api/v1/ordenes/{order.Id}/cerrar", null), HttpStatusCode.OK);
         Assert.Equal("cerrada", closed.Estado); Assert.NotNull(closed.FechaCierre);
         using var download = await admin.GetAsync(url);
@@ -207,7 +262,11 @@ public sealed class ApiTests
         var own = await Order(admin, branch.Id, patient.Id, study.Id, doctor.Id);
         var foreign = await Order(admin, branch.Id, patient.Id, study.Id, other.Id);
         var file = await Upload(admin, own, study);
-        using var client = await app.Login("medico1", "medico");
+        using var legacy = await app.Login("medico1", "medico");
+        using var anonymous = app.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/v1/auth/login",
+            new { usuario = "medico1", contrasena = TestApi.Password, tipo = "lab" })).StatusCode);
+        using var client = await app.Login("medico1", type: null);
         var listed = await TestApi.Read<Page<OrdenDto>>(await client.GetAsync("/api/v1/ordenes"), HttpStatusCode.OK);
         Assert.Single(listed.Items); Assert.Equal(own.Id, listed.Items[0].Id);
         Assert.Equal("Andrea", listed.Items[0].Paciente.Nombre);
@@ -221,6 +280,8 @@ public sealed class ApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/usuarios")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"/api/v1/ordenes/{own.Id}/cerrar", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(DownloadUrl(own, study, file))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.GetAsync(UploadUrl(own, study) + $"/{file.Id}/vista-previa")).StatusCode);
         await Close(admin, own);
         using var download = await client.GetAsync(DownloadUrl(own, study, file));
         Assert.Equal(HttpStatusCode.OK, download.StatusCode);
@@ -240,7 +301,7 @@ public sealed class ApiTests
         var totals = await admin.GetFromJsonAsync<List<TotalesSucursalDto>>("/api/v1/sucursales/totales");
         Assert.Contains(new TotalesSucursalDto(first.Id, 0, 1), totals!);
         Assert.Contains(new TotalesSucursalDto(second.Id, 1, 1), totals!);
-        using var client = await app.Login("lab1");
+        using var client = await app.Login("lab1", type: null);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/sucursales/totales")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/ordenes/{foreign.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/v1/ordenes?sucursalId={second.Id}")).StatusCode);
@@ -295,6 +356,38 @@ public sealed class ApiTests
         using var response = await admin.GetAsync(DownloadUrl(order, study, file));
         Assert.Equal("application/dicom", response.Content.Headers.ContentType!.MediaType);
         Assert.Equal(bytes, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task Order_history_searches_and_sorts_past_the_first_hundred_orders()
+    {
+        using var app = new TestApi();
+        using var admin = await app.Login();
+        var branch = await Branch(admin);
+        var patient = await Patient(admin);
+        var study = await Study(admin);
+        var first = await Order(admin, branch.Id, patient.Id, study.Id);
+        await app.WithDb(async db =>
+        {
+            db.Ordenes.AddRange(Enumerable.Range(2, 100).Select(folio => new MediLink.Api.Domain.Orden
+            {
+                Folio = folio, PacienteId = patient.Id, SucursalId = branch.Id,
+                FechaRegistro = app.Clock.Now.UtcDateTime, FechaEntrega = app.Clock.Now.AddDays(3).UtcDateTime
+            }));
+            await db.SaveChangesAsync();
+        });
+        var url = $"/api/v1/ordenes?sucursalId={branch.Id}";
+        var page = await TestApi.Read<Page<OrdenDto>>(await admin.GetAsync(url + "&page=2&pageSize=100"), HttpStatusCode.OK);
+        Assert.Equal(101, page.Total);
+        Assert.Equal(first.Id, Assert.Single(page.Items).Id);
+
+        var byFolio = await TestApi.Read<Page<OrdenDto>>(await admin.GetAsync(url + $"&q=ML-{first.Folio:D5}"), HttpStatusCode.OK);
+        Assert.Equal(first.Id, Assert.Single(byFolio.Items).Id);
+
+        var byStudy = await TestApi.Read<Page<OrdenDto>>(await admin.GetAsync(url + "&q=" + Uri.EscapeDataString(study.Nombre)), HttpStatusCode.OK);
+        Assert.Equal(first.Id, Assert.Single(byStudy.Items).Id);
+        var sorted = await TestApi.Read<Page<OrdenDto>>(await admin.GetAsync(url + "&ordenar=entrega&asc=true&pageSize=1"), HttpStatusCode.OK);
+        Assert.Equal(first.Id, Assert.Single(sorted.Items).Id);
     }
 
     [Fact]

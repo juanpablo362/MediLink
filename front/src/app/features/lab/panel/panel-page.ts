@@ -1,8 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 
-import { MockApiService } from '@core/api/mock-api.service';
+import { MockApiService, ResumenLaboratorio } from '@core/api/mock-api.service';
 import { OrdenesVistaService } from '@core/api/ordenes-vista.service';
 import { SessionService } from '@core/auth/session.service';
 import { OfflineOrdersService } from '@core/offline/offline-orders.service';
@@ -24,7 +25,10 @@ export default class PanelPage {
   protected readonly offline = inject(OfflineOrdersService);
   protected readonly vista = inject(OrdenesVistaService);
   private readonly api = inject(MockApiService);
-  protected readonly estadoOrdenes = this.api.cargas.ordenes.status;
+  protected readonly resumen = rxResource({
+    params: () => this.offline.conectada() ? this.session.lab()?.sucursalId : undefined,
+    stream: ({ params }) => this.api.resumenLaboratorio(params),
+  });
   private readonly ordenes = injectOrdenesSucursal();
 
   protected readonly hoy = new Date();
@@ -42,18 +46,15 @@ export default class PanelPage {
   protected readonly entreganHoy = computed(() =>
     this.abiertas().filter((o) => !o.vencida && mismoDia(new Date(o.fechaEntrega), this.hoy)),
   );
-  protected readonly cerradasSemana = computed(() => {
-    const hace7 = Date.now() - 7 * 864e5;
-    return this.ordenes().filter((o) => o.fechaCierre && new Date(o.fechaCierre).getTime() >= hace7);
-  });
   protected readonly prioridad = computed(() => [...this.atrasadas(), ...this.entreganHoy()].slice(0, 6));
 
-  protected valorResumen(valor: number): number | string {
-    switch (this.estadoOrdenes()) {
-      case 'resolved': return valor;
-      case 'error': return 'Sin datos';
-      default: return 'Dato pendiente';
-    }
+  constructor() {
+    this.offline.sincronizadas$.pipe(takeUntilDestroyed()).subscribe(() => this.resumen.reload());
+  }
+
+  protected valorResumen(campo: keyof ResumenLaboratorio): number | string {
+    if (this.resumen.hasValue()) return this.resumen.value()[campo];
+    return this.resumen.error() || !this.offline.conectada() ? 'Sin datos' : 'Dato pendiente';
   }
 
   protected readonly actividad = computed(() => {

@@ -19,14 +19,13 @@ export interface OrdenVista extends Orden {
 export class OrdenesVistaService {
   private readonly api = inject(MockApiService);
 
-  readonly todas = computed<OrdenVista[]>(() => {
+  preparar(ordenes: Orden[]): OrdenVista[] {
     const pacientes = this.api.pacientesPorId();
     const medicos = this.api.medicosPorId();
     const estudios = this.api.estudiosPorId();
     const sucursales = this.api.sucursalesPorId();
     const ahora = Date.now();
-    return this.api
-      .ordenes()
+    return ordenes
       .map((o) => {
         const medico = o.medicoId ? medicos.get(o.medicoId) : undefined;
         const detalle = o.estudios
@@ -46,9 +45,10 @@ export class OrdenesVistaService {
           resultadosCargados: detalle.filter((d) => d.adjuntos.length > 0).length,
           vencida: o.estado === 'abierta' && new Date(o.fechaEntrega).getTime() < ahora,
         };
-      })
-      .sort((a, b) => b.folio - a.folio);
-  });
+      });
+  }
+
+  readonly todas = computed(() => this.preparar(this.api.ordenes()).sort((a, b) => b.folio - a.folio));
 
   readonly porId = computed(() => new Map(this.todas().map((o) => [o.id, o])));
 }

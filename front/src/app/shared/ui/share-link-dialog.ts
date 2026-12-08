@@ -93,11 +93,22 @@ export class ShareLinkDialog {
     this.errorInvitacion.set('');
   }
 
-  protected async enviarCorreo(correo: string): Promise<void> {
+  protected async enviarCorreo(): Promise<void> {
+    const enlace = this.enlace();
+    if (!enlace || this.enviando()) return;
     this.enviando.set(true);
-    await this.api.enviarCorreo(correo);
-    this.enviando.set(false);
-    this.toast.add({ severity: 'success', summary: 'Correo enviado', detail: `Se envió el enlace a ${correo}.` });
+    try {
+      await this.api.enviarCorreo(enlace);
+      this.toast.add({ severity: 'success', summary: 'Correo aceptado', detail: 'Brevo aceptó el correo para su entrega.' });
+    } catch (err) {
+      this.toast.add({
+        severity: 'error',
+        summary: 'No se pudo confirmar el envío',
+        detail: err instanceof Error ? err.message : 'Revisa la conexión e intenta de nuevo.',
+      });
+    } finally {
+      this.enviando.set(false);
+    }
   }
 
   protected abrirWhatsApp(telefono: string): void {

@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
-import { firstValueFrom, Observable, Subject, takeUntil } from 'rxjs';
+import { firstValueFrom, Observable, Subject, takeUntil, tap } from 'rxjs';
 
 import { environment } from '@env/environment';
 import { SessionService } from '@core/auth/session.service';
@@ -21,11 +21,18 @@ import {
   Usuario,
 } from '@core/models';
 
-interface Page<T> {
+export interface Page<T> {
   items: T[];
   pageNumber: number;
   pageSize: number;
   total: number;
+}
+
+export interface ResumenLaboratorio {
+  enProceso: number;
+  atrasadas: number;
+  entreganHoy: number;
+  listasSemana: number;
 }
 
 type ConId = { id: Id };
@@ -253,6 +260,35 @@ export class MockApiService {
 
   // ---------- Órdenes ----------
 
+  historialOrdenes(sucursalId: Id, pagina: number, limite: number, consulta: string,
+      estado: string, ordenar: string, asc: boolean): Observable<Page<Orden>> {
+    let params = new HttpParams().set('sucursalId', sucursalId).set('page', pagina)
+      .set('pageSize', limite).set('ordenar', ordenar).set('asc', asc);
+    if (estado !== 'todas') params = params.set('estado', estado);
+    if (consulta) params = params.set('q', consulta);
+    return this.http.get<Page<Orden>>(`${this.base}/ordenes`, { params });
+  }
+
+  cargarOrden(id: Id, sucursalId: Id): Observable<Orden> {
+    return this.http.get<Orden>(`${this.base}/ordenes/${encodeURIComponent(id)}`).pipe(
+      tap((orden) => {
+        if (orden.sucursalId === sucursalId && this.session.lab()?.sucursalId === sucursalId) {
+          this.upsert(this._ordenes, orden);
+        }
+      }),
+    );
+  }
+
+  resumenLaboratorio(sucursalId: Id): Observable<ResumenLaboratorio> {
+    return this.http.get<ResumenLaboratorio>(`${this.base}/panel`, { params: { sucursalId } });
+  }
+
+  previsualizarPdf(ordenId: Id, estudioId: Id, adjuntoId: Id): Observable<Blob> {
+    return this.http.get(`${this.base}/ordenes/${ordenId}/estudios/${estudioId}/adjuntos/${adjuntoId}/vista-previa`, {
+      responseType: 'blob',
+    });
+  }
+
   async crearOrden(datos: NuevaOrden, sucursalId: Id, editada?: OrdenOffline): Promise<ResultadoOrden> {
     const sesion = this.session.lab();
     const paciente = this.pacientesPorId().get(datos.pacienteId);
@@ -409,8 +445,21 @@ export class MockApiService {
     return enlace && new Date(enlace.expira) >= new Date() ? enlace : undefined;
   }
 
-  async enviarCorreo(_destino: string): Promise<void> {
-    // SMTP queda para integración posterior según documentación del backend
+  async enviarCorreo(enlace: EnlaceSeguro): Promise<void> {
+    if (!enlace.id) throw new Error('Genera un enlace nuevo antes de enviar el correo.');
+    try {
+      await firstValueFrom(this.http.post<void>(
+        `${this.base}/enlaces/${encodeURIComponent(enlace.id)}/correo`,
+        { token: enlace.token },
+      ));
+    } catch (err) {
+      if (err instanceof HttpErrorResponse) {
+        if (err.status === 404) throw new Error('El enlace ya no está disponible. Genera uno nuevo.');
+        if (err.status === 429) throw new Error('Hay demasiados envíos. Espera un minuto antes de reintentar.');
+        if (typeof err.error?.title === 'string') throw new Error(err.error.title);
+      }
+      throw new Error(extraerErrorApi(err, 'No se pudo confirmar el envío del correo.'));
+    }
   }
 
   // ---------- Catálogos ----------

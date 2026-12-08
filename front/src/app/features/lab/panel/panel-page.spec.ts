@@ -24,6 +24,7 @@ describe('Carga del panel de laboratorio', () => {
     expect(panel.textContent).not.toContain('Sin pendientes urgentes');
     const ordenesA = http.expectOne(r => r.url === apiUrl('ordenes'));
     const actividadA = http.expectOne(r => r.url === apiUrl('actividad'));
+    const resumenA = http.expectOne(r => r.url === apiUrl('panel'));
     const contestarCatalogos = () => {
       for (const ruta of ['pacientes', 'medicos', 'estudios']) {
         http.expectOne(r => r.url === apiUrl(ruta)).flush({ items: [], total: 0 });
@@ -35,8 +36,11 @@ describe('Carga del panel de laboratorio', () => {
     TestBed.tick();
     expect(ordenesA.cancelled).toBe(true);
     expect(actividadA.cancelled).toBe(true);
+    expect(resumenA.cancelled).toBe(true);
     contestarCatalogos();
     http.expectOne(r => r.url === apiUrl('actividad') && r.params.get('sucursalId') === 'b').flush([]);
+    http.expectOne(r => r.url === apiUrl('panel') && r.params.get('sucursalId') === 'b')
+      .flush({ enProceso: 130, atrasadas: 0, entreganHoy: 0, listasSemana: 0 });
     http.expectOne(r => r.url === apiUrl('ordenes') && r.params.get('sucursalId') === 'b')
       .flush({}, { status: 503, statusText: 'Unavailable' });
     await vi.waitFor(() => {
@@ -53,7 +57,8 @@ describe('Carga del panel de laboratorio', () => {
       expect(panel.textContent).toContain('Sin pendientes urgentes');
     });
     expect(panel.textContent).toContain('Aún no hay actividad');
-    expect(panel.querySelector('ml-stat-card .tabular-nums')?.textContent?.trim()).toBe('0');
+    const valores = [...panel.querySelectorAll('ml-stat-card .tabular-nums')].map((el) => el.textContent?.trim());
+    expect(valores).toEqual(['130', '0', '0', '0']);
     http.verify();
   });
 });

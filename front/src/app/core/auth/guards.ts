@@ -19,5 +19,5 @@ export const requireMedico: CanMatchFn = () => {
   const medico = inject(MedicoSessionService);
   if (session.medico() && medico.vigente()) return true;
   medico.limpiar();
-  return inject(Router).createUrlTree(['/acceso'], { queryParams: { perfil: 'medico' } });
+  return inject(Router).createUrlTree(['/acceso']);
 };

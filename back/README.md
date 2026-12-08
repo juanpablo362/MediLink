@@ -30,7 +30,7 @@ También puedes usar `dotnet user-secrets` o `src/MediLink.Api/appsettings.Local
 ## Probar la API con Swagger UI
 
 1. Ejecuta la API con `dotnet run --project src/MediLink.Api` y abre `http://localhost:5080/swagger`.
-2. Abre `POST /api/v1/auth/login`, pulsa **Try it out** y escribe tu usuario y contraseña. Usa `tipo: "lab"` para administración/laboratorio o `tipo: "medico"` para el médico.
+2. Abre `POST /api/v1/auth/login`, pulsa **Try it out** y escribe tu usuario y contraseña. La API identifica tu perfil web a partir de la cuenta. Los clientes que indiquen el perfil pueden enviar `tipo: "lab"` para administración/laboratorio, `tipo: "medico"` para médicos o `tipo: "paciente"` para pacientes. Para pacientes, envía siempre `tipo: "paciente"`.
 3. Pulsa **Execute** y copia el valor `accessToken` de la respuesta.
 4. Pulsa **Authorize**, pega únicamente el token (sin escribir `Bearer`) y confirma. Swagger agregará el encabezado `Authorization: Bearer ...` a las operaciones protegidas.
 5. Prueba los endpoints con **Try it out** y **Execute**. Se aplican los roles y las sucursales de la cuenta autenticada. Al vencer el token, vuelve a iniciar sesión y reemplázalo en **Authorize**.
@@ -45,7 +45,7 @@ Todas las rutas de negocio requieren `Authorization: Bearer <accessToken>`, exce
 
 | Operación | Ruta | Permisos |
 |---|---|---|
-| Acceso | `POST /auth/login` | Pública; `{usuario, contrasena, tipo: "lab" o "medico"}` |
+| Acceso | `POST /auth/login` | Pública; `{usuario, contrasena, tipo?}` |
 | Sesión / salir | `GET /auth/me`, `POST /auth/logout` | Autenticado |
 | Pacientes | `GET, POST /pacientes`; `GET, PUT /pacientes/{id}` | Laboratorio / admin |
 | Estudios | `GET, POST /estudios`; `GET, PUT /estudios/{id}` | Laboratorio / admin |
@@ -150,7 +150,22 @@ GitHub Actions compila, ejecuta la misma suite contra SQLite y un PostgreSQL 17 
 
 El portal médico de Angular ya consume `/auth/login`, `/auth/logout`, `/ordenes` y las descargas autenticadas. Incluye filtros y paginación del servidor, consulta de PDF y descarga de DICOM original. El servidor de desarrollo de Angular redirige `/api/**` a `http://localhost:5080` mediante `front/proxy.conf.json`. La API también valida el acceso de laboratorio y expone `/api/v1/resultados/{token}` para los enlaces de resultados. CORS permite `http://localhost:4200`; configura `Cors__Origins__0` si se utiliza otro origen sin proxy.
 
-La API registra las preferencias de entrega. Quedan para integración posterior el envío por SMTP/WhatsApp, el visor DICOM real y la sincronización sin conexión. El backend entrega el archivo DICOM original.
+La API registra las preferencias de entrega. El personal puede enviar un enlace de resultados por correo desde **Compartir resultados**. WhatsApp abre el cliente con el enlace preparado.
+
+### Correo de resultados con Brevo en Azure
+
+Configura un remitente verificado en Brevo y genera una clave de su API transaccional. En el App Service de **la API**, abre **Configuración → Variables de entorno → Configuración de la aplicación** y agrega estas variables.
+
+- `Brevo__ApiKey` — Clave de API de Brevo. Guárdala como secreto de App Service o como referencia a Azure Key Vault.
+- `Brevo__SenderEmail` — Dirección del remitente registrado en Brevo, por ejemplo `resultados@tudominio.mx`.
+- `Brevo__SenderName` — Nombre visible del remitente. Es opcional y el valor por defecto es `MediLink`.
+- `Brevo__PublicWebUrl` — Origen HTTPS del portal web público, por ejemplo `https://resultados.tudominio.mx`. La API añade `/r/{token}` a este origen.
+
+Aplica los cambios en Azure. Después de desplegar la API y la web, prueba **Enviar por correo** con una orden cerrada de prueba y una dirección de correo bajo tu control. Confirma la entrega en Brevo y abre el enlace desde el correo.
+
+`POST /api/v1/enlaces/{id}/correo` acepta `{ "token": "…" }` y devuelve `204` cuando Brevo acepta el correo. Requiere acceso a la sucursal y un enlace vigente con resultados listos. Usa el correo registrado del paciente y envía un mensaje genérico con el enlace, sin datos del estudio ni archivos adjuntos. La preferencia de correo guardada en la orden indica el canal solicitado. El personal elige cuándo enviarlo desde el diálogo.
+
+[Configurar un remitente y enviar correo con Brevo](https://developers.brevo.com/docs/send-a-transactional-email) · [Configurar variables en Azure App Service](https://learn.microsoft.com/en-us/azure/app-service/configure-common?tabs=portal)
 
 En el servidor, configura `AllowedHosts`, HTTPS, la clave JWT y un volumen persistente privado para `Storage:Path`. Ajusta los límites de proxy/IIS y el espacio temporal para cargas de 500 MiB. La base PostgreSQL guarda metadatos; los binarios requieren su propio almacenamiento. Protege los logs de acceso para no registrar tokens de enlaces. La copia de seguridad debe incluir tanto la base como los archivos. Para varias instancias se necesitará almacenamiento compartido y límites distribuidos.
 

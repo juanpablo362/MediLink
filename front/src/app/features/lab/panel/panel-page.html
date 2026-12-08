@@ -19,10 +19,16 @@
   </div>
 }
 
+@if (resumen.error() && offline.conectada()) {
+  <div class="surface-card mt-4 flex flex-wrap items-center gap-3 p-4">
+    <p role="alert">No se pudo cargar el resumen de órdenes.</p>
+    <button type="button" class="min-h-11 px-3 font-semibold underline" (click)="resumen.reload()">Reintentar</button>
+  </div>
+}
 <section class="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:gap-4 xl:grid-cols-4" aria-label="Resumen">
   <ml-stat-card
     label="En proceso"
-    [value]="valorResumen(abiertas().length)"
+    [value]="valorResumen('enProceso')"
     icon="pi pi-clock"
     hint="Órdenes esperando resultados"
     link="/lab/ordenes"
@@ -30,7 +36,7 @@
   />
   <ml-stat-card
     label="Atrasadas"
-    [value]="valorResumen(atrasadas().length)"
+    [value]="valorResumen('atrasadas')"
     icon="pi pi-exclamation-triangle"
     tone="coral"
     hint="Pasaron su fecha de entrega"
@@ -39,7 +45,7 @@
   />
   <ml-stat-card
     label="Se entregan hoy"
-    [value]="valorResumen(entreganHoy().length)"
+    [value]="valorResumen('entreganHoy')"
     icon="pi pi-calendar"
     hint="Con fecha de entrega para hoy"
     link="/lab/ordenes"
@@ -47,7 +53,7 @@
   />
   <ml-stat-card
     label="Listas esta semana"
-    [value]="valorResumen(cerradasSemana().length)"
+    [value]="valorResumen('listasSemana')"
     icon="pi pi-check-circle"
     tone="ok"
     hint="Resultados disponibles"

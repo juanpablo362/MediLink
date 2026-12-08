@@ -1,4 +1,4 @@
-<a routerLink="/lab/ordenes" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-bone-600 hover:text-ink-900">
+<a routerLink="/lab/ordenes" queryParamsHandling="preserve" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-bone-600 hover:text-ink-900">
   <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>Órdenes
 </a>
 
@@ -134,6 +134,15 @@
                       >
                         <i class="pi pi-eye" aria-hidden="true"></i>
                       </a>
+                    } @else {
+                      <p-button
+                        icon="pi pi-eye"
+                        label="Ver PDF"
+                        [ariaLabel]="'Ver PDF ' + a.nombre"
+                        [text]="true"
+                        severity="secondary"
+                        (onClick)="verPdf(e.id, a.id, a.nombre)"
+                      />
                     }
                     @if (o.estado === 'cerrada') {
                       <p-button
@@ -230,10 +239,39 @@
   </div>
 
   <ml-share-link-dialog [(visible)]="compartir" [pacienteId]="o.pacienteId" [ordenId]="o.id" />
+  <p-dialog
+    [header]="pdfActivo()?.nombre ?? 'Vista previa de PDF'"
+    [visible]="!!pdfActivo()"
+    (visibleChange)="$event || cerrarPdf()"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '64rem' }"
+    [breakpoints]="{ '1024px': '95vw' }"
+  >
+    @if (pdfActivo(); as adjunto) {
+      @if (pdf.isLoading()) {
+        <p role="status" class="p-4 text-bone-600">Cargando PDF…</p>
+      } @else if (pdf.error()) {
+        <div class="flex flex-wrap items-center gap-3 p-4">
+          <p role="alert">{{ errorPdf() }}</p>
+          <p-button label="Reintentar" severity="secondary" (onClick)="pdf.reload()" />
+        </div>
+      } @else if (pdf.hasValue()) {
+        <ml-pdf-preview [archivo]="pdf.value()" />
+      }
+      @if (o.estado === 'cerrada') {
+        <p-button class="mt-3 inline-block" label="Descargar PDF" icon="pi pi-download"
+          severity="secondary" (onClick)="descargar(adjunto.estudioId, adjunto.adjuntoId, adjunto.nombre)" />
+      }
+    }
+  </p-dialog>
+} @else if (detalle.isLoading()) {
+  <p class="mt-6 text-sm text-bone-600" role="status">Cargando detalle de la orden…</p>
 } @else {
   <div class="surface-card mt-6">
     <ml-empty-state icon="pi pi-question-circle" title="No encontramos esta orden" description="Puede que se haya eliminado o que pertenezca a otra sucursal.">
-      <a routerLink="/lab/ordenes" class="text-sm font-semibold text-ink-700 underline underline-offset-2">Volver a órdenes</a>
+      <a routerLink="/lab/ordenes" queryParamsHandling="preserve" class="text-sm font-semibold text-ink-700 underline underline-offset-2">Volver a órdenes</a>
     </ml-empty-state>
   </div>
 }

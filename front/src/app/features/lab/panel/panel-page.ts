@@ -53,8 +53,7 @@ export default class PanelPage {
   }
 
   protected valorResumen(campo: keyof ResumenLaboratorio): number | string {
-    if (this.resumen.hasValue()) return this.resumen.value()[campo];
-    return this.resumen.error() || !this.offline.conectada() ? 'Sin datos' : 'Dato pendiente';
+    return this.resumen.hasValue() ? this.resumen.value()[campo] : 'Sin datos';
   }
 
   protected readonly actividad = computed(() => {

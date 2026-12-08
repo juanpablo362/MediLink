@@ -4,6 +4,7 @@ import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
+import { PaginatorModule, PaginatorState } from 'primeng/paginator';
 import { PasswordModule } from 'primeng/password';
 
 import { MockApiService } from '@core/api/mock-api.service';
@@ -16,7 +17,7 @@ import { SearchField } from '@shared/ui/search-field';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ButtonModule, DialogModule, InputTextModule, PasswordModule, PageHeader, SearchField, EmptyState, FieldError],
+  imports: [ReactiveFormsModule, ButtonModule, DialogModule, InputTextModule, PaginatorModule, PasswordModule, PageHeader, SearchField, EmptyState, FieldError],
   templateUrl: './medicos-page.html',
 })
 export default class MedicosPage {
@@ -25,6 +26,8 @@ export default class MedicosPage {
   private readonly fb = inject(FormBuilder);
 
   protected readonly consulta = signal('');
+  private readonly inicioSolicitado = signal(0);
+  protected readonly porPagina = 12;
   protected readonly dialogo = signal(false);
   protected readonly editando = signal<Medico | null>(null);
   protected readonly enviado = signal(false);
@@ -33,6 +36,13 @@ export default class MedicosPage {
 
   protected readonly filtrados = computed(() =>
     this.api.medicos().filter((m) => coincide(this.consulta(), m.nombre, m.especialidad, m.cedula)),
+  );
+  protected readonly inicio = computed(() => {
+    const ultimaPagina = Math.max(0, Math.ceil(this.filtrados().length / this.porPagina) - 1);
+    return Math.min(this.inicioSolicitado(), ultimaPagina * this.porPagina);
+  });
+  protected readonly medicosPagina = computed(() =>
+    this.filtrados().slice(this.inicio(), this.inicio() + this.porPagina),
   );
 
   protected readonly form = this.fb.nonNullable.group({
@@ -44,6 +54,15 @@ export default class MedicosPage {
     usuario: ['', Validators.required],
     contrasena: [''],
   });
+
+  protected buscar(consulta: string): void {
+    this.consulta.set(consulta);
+    this.inicioSolicitado.set(0);
+  }
+
+  protected cambiarPagina(evento: PaginatorState): void {
+    this.inicioSolicitado.set(evento.first ?? 0);
+  }
 
   protected abrir(m: Medico | null): void {
     this.editando.set(m);
